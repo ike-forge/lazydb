@@ -1,5 +1,5 @@
-//! The connection picker. Rows are name, address and posture, since a name alone
-//! does not say which cluster. An empty list draws guidance naming the config
+//! The connection picker. Rows are engine, name, address and posture, since a name
+//! alone does not say which cluster. An empty list draws guidance naming the config
 //! file.
 
 use ratatui::Frame;
@@ -13,6 +13,7 @@ use ld_domain::pointer::Press;
 use ld_domain::style::{Severity, Token};
 use ld_domain::view::{ConnectionRow, SiftView};
 
+use crate::body::barred;
 use crate::drop::{Button, keys};
 use crate::hit::Modal;
 use crate::theme::Theme;
@@ -21,15 +22,20 @@ use crate::theme::Theme;
 const MIN_WIDTH: u16 = 34;
 const MAX_WIDTH: u16 = 72;
 const PAD: u16 = 1;
-const MARKER: &str = "● ";
-const NO_MARKER: &str = "  ";
+const MARKER: &str = " ●";
+const PROMPT: &str = "> ";
 const GAP: &str = "  ";
-/// Borders, a blank under the list, the keys.
-const CHROME_HEIGHT: u16 = 4;
+/// The query line, a blank under the list, the keys.
+const INNER_CHROME: u16 = 3;
+const CHROME_HEIGHT: u16 = INNER_CHROME + 2;
 
 /// A glyph, not "(default)", which would push the address off a narrow block.
 fn marker(row: &ConnectionRow) -> &'static str {
-    if row.is_default { MARKER } else { NO_MARKER }
+    if row.is_default { MARKER } else { "" }
+}
+
+fn name_width(row: &ConnectionRow) -> usize {
+    row.name.chars().count() + marker(row).chars().count()
 }
 
 /// The block does not scroll, so a longer list is refused rather than opened
@@ -43,19 +49,20 @@ pub(crate) fn visible_rows(area: Rect) -> usize {
 }
 
 /// Measured over every connection, so columns hold still as a filter narrows.
-fn columns(rows: &[ConnectionRow]) -> [usize; 3] {
+fn columns(rows: &[ConnectionRow]) -> [usize; 4] {
     let widest = |of: fn(&ConnectionRow) -> usize| rows.iter().map(of).max().unwrap_or(0);
 
     [
-        widest(|row| row.name.chars().count()),
+        widest(|row| row.engine.key().len()),
+        widest(name_width),
         widest(|row| row.address.chars().count()),
         widest(|row| row.posture.label().chars().count()),
     ]
 }
 
 fn width(area: Rect, rows: &[ConnectionRow]) -> u16 {
-    let [name, address, posture] = columns(rows);
-    let widest = MARKER.chars().count() + name + GAP.len() + address + GAP.len() + posture;
+    let [engine, name, address, posture] = columns(rows);
+    let widest = engine + name + address + posture + 3 * GAP.len();
     let wanted = u16::try_from(widest.saturating_add(usize::from(2 + 2 * PAD)))
         .unwrap_or(u16::MAX)
         .clamp(MIN_WIDTH, MAX_WIDTH);
@@ -109,8 +116,9 @@ pub(crate) fn render(
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(theme.focus_border())
-        .title("Connection");
-    let inner = block.inner(area).inner(Margin {
+        .title(" Connections ");
+    let rows_area = block.inner(area);
+    let inner = rows_area.inner(Margin {
         horizontal: PAD,
         vertical: 0,
     });
@@ -132,10 +140,13 @@ pub(crate) fn render(
     let row = Rect::new(inner.x, inner.bottom().saturating_sub(1), inner.width, 1);
     frame.render_widget(Paragraph::new(buttons.line()), row);
     let modal = Modal::new(area, buttons.at(row));
-    let inner = Rect {
-        height: inner.height.saturating_sub(CHROME_HEIGHT - 2),
-        ..inner
+    let listed = |area: Rect| Rect {
+        y: area.y + 1,
+        height: area.height.saturating_sub(INNER_CHROME),
+        ..area
     };
+
+    render_query(frame, Rect { height: 1, ..inner }, sift, theme);
 
     // Says so rather than drawing an empty box.
     if matched.is_empty() {
@@ -144,20 +155,24 @@ pub(crate) fn render(
                 "no connection matches",
                 theme.style(Token::Faint),
             )))]),
-            inner,
+            listed(inner),
         );
         return Some(modal);
     }
 
-    let [name_width, address_width, _] = columns(rows);
+    let [engine_width, widest_name, address_width, _] = columns(rows);
     let items: Vec<ListItem> = matched
         .iter()
         .filter_map(|at| rows.get(*at))
-        .map(|row| {
-            let mut spans = vec![Span::styled(
-                marker(row),
-                theme.style(Token::Posture(row.posture)),
-            )];
+        .enumerate()
+        .map(|(index, row)| {
+            let mut spans = vec![
+                Span::styled(
+                    format!("{:engine_width$}", row.engine.key()),
+                    theme.style(Token::Muted),
+                ),
+                Span::raw(GAP),
+            ];
 
             // Drawn as spans to mark matches, so padding follows them.
             spans.extend(crate::highlight::spans(
@@ -166,8 +181,12 @@ pub(crate) fn render(
                 Style::default(),
                 theme,
             ));
+            spans.push(Span::styled(
+                marker(row),
+                theme.style(Token::Posture(row.posture)),
+            ));
             spans.push(Span::raw(
-                " ".repeat(name_width.saturating_sub(row.name.chars().count())),
+                " ".repeat(widest_name.saturating_sub(name_width(row))),
             ));
             spans.push(Span::raw(GAP));
             spans.push(Span::styled(
@@ -180,18 +199,36 @@ pub(crate) fn render(
                 theme.style(Token::Posture(row.posture)),
             ));
 
-            ListItem::new(Line::from(spans))
+            ListItem::new(barred(Line::from(spans), index == selected, theme))
         })
         .collect();
     let mut state = ListState::default().with_selected(Some(selected));
 
     frame.render_stateful_widget(
         List::new(items).highlight_style(theme.style(Token::Selected)),
-        inner,
+        listed(rows_area),
         &mut state,
     );
 
     Some(modal)
+}
+
+/// The caret stays on screen: a query wider than the line scrolls left. Without
+/// a sift there is no caret, as typing goes to the list.
+fn render_query(frame: &mut Frame, area: Rect, sift: Option<&SiftView>, theme: Theme) {
+    let query = sift.map_or("", |sift| sift.query.as_str());
+    let line = Line::from(vec![
+        Span::styled(PROMPT, theme.style(Token::HintKey)),
+        Span::raw(query),
+    ]);
+    let width = u16::try_from(line.width()).unwrap_or(u16::MAX);
+    let skipped = width.saturating_add(1).saturating_sub(area.width);
+
+    frame.render_widget(Paragraph::new(line).scroll((0, skipped)), area);
+
+    if sift.is_some() {
+        frame.set_cursor_position((area.x + (width - skipped), area.y));
+    }
 }
 
 /// Sized here: `overlay::render` under-counts embedded newlines.
@@ -261,6 +298,7 @@ fn guidance(where_to: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use ld_domain::engine::Engine;
     use ld_domain::posture::Posture;
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
@@ -271,6 +309,7 @@ mod tests {
     fn row(name: &str, is_default: bool) -> ConnectionRow {
         ConnectionRow {
             name: name.to_owned(),
+            engine: Engine::Postgres,
             address: format!("{name}.example:5432"),
             posture: Posture::ReadOnly,
             is_default,
@@ -316,6 +355,33 @@ mod tests {
             "a name alone does not say what opening it permits"
         );
         assert!(frame.contains("staging"));
+    }
+
+    #[test]
+    fn only_the_selected_row_wears_the_bar_and_it_touches_the_border() {
+        let rows = [row("prod", false), row("staging", false)];
+        let frame = drawn(80, 24, &rows, &[0, 1]);
+
+        assert!(frame.contains("│▌postgres  prod "));
+        assert!(frame.contains("│ postgres  staging "));
+        assert!(frame.contains("│ > "));
+    }
+
+    #[test]
+    fn the_caret_sits_after_the_query_and_stays_inside_the_block() {
+        for (query, column) in [("", 2), ("pr", 4), ("a query wider than the line", 9)] {
+            let mut terminal = Terminal::new(TestBackend::new(10, 1)).expect("a backend");
+            let sift = SiftView {
+                query: query.to_owned(),
+                search: None,
+            };
+
+            terminal
+                .draw(|frame| render_query(frame, frame.area(), Some(&sift), Theme::default()))
+                .expect("a frame");
+
+            terminal.backend_mut().assert_cursor_position((column, 0));
+        }
     }
 
     #[test]

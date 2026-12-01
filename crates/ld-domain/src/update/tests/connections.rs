@@ -268,6 +268,12 @@ fn the_picker_names_each_connections_engine_beside_its_address() {
     else {
         panic!("the picker is up");
     };
-    let addresses: Vec<_> = rows.iter().map(|row| row.address.as_str()).collect();
-    assert_eq!(addresses, ["postgres localhost", "cassandra 10.0.0.1:9042"]);
+    let shown: Vec<_> = rows
+        .iter()
+        .map(|row| (row.engine.key(), row.address.as_str()))
+        .collect();
+    assert_eq!(
+        shown,
+        [("postgres", "localhost"), ("cassandra", "10.0.0.1:9042")]
+    );
 }

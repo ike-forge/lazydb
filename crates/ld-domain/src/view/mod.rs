@@ -27,6 +27,7 @@ use crate::connection::ConnectionState;
 use crate::contents::SelectionMode;
 use crate::ddl::StructureTab;
 use crate::drop::Answer;
+use crate::engine::Engine;
 use crate::export::{Confirm, Format, Scope, Stop};
 use crate::history::{Layer, Picker};
 use crate::inspect::Strip;
@@ -126,6 +127,7 @@ pub enum OverlayView {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConnectionRow {
+    pub engine: Engine,
     pub name: String,
     pub address: String,
     pub posture: Posture,
@@ -309,8 +311,9 @@ pub(super) fn sift_view(sift: &Sift) -> SiftView {
 
 fn connection_row(config: &Config, connection: &ConnectionConfig) -> ConnectionRow {
     ConnectionRow {
+        engine: connection.engine(),
         name: connection.name.as_str().to_owned(),
-        address: format!("{} {}", connection.engine().key(), connection.address()),
+        address: connection.address(),
         posture: connection.posture,
         is_default: config
             .default_connection
