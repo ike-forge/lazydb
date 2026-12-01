@@ -251,6 +251,7 @@ fn render_overlay(frame: &mut Frame, view: &ViewModel, hint_bar: Rect, theme: Th
                 view.pressed,
                 theme,
             );
+            render_sift(frame, hint_bar, sift.as_ref(), view, theme);
 
             return Wrapped {
                 modal,

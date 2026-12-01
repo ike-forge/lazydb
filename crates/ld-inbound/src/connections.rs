@@ -23,10 +23,9 @@ const MIN_WIDTH: u16 = 34;
 const MAX_WIDTH: u16 = 72;
 const PAD: u16 = 1;
 const MARKER: &str = " ●";
-const PROMPT: &str = "> ";
 const GAP: &str = "  ";
-/// The query line, a blank under the list, the keys.
-const INNER_CHROME: u16 = 3;
+/// A blank under the list, the keys.
+const INNER_CHROME: u16 = 2;
 const CHROME_HEIGHT: u16 = INNER_CHROME + 2;
 
 /// A glyph, not "(default)", which would push the address off a narrow block.
@@ -141,12 +140,9 @@ pub(crate) fn render(
     frame.render_widget(Paragraph::new(buttons.line()), row);
     let modal = Modal::new(area, buttons.at(row));
     let listed = |area: Rect| Rect {
-        y: area.y + 1,
         height: area.height.saturating_sub(INNER_CHROME),
         ..area
     };
-
-    render_query(frame, Rect { height: 1, ..inner }, sift, theme);
 
     // Says so rather than drawing an empty box.
     if matched.is_empty() {
@@ -211,24 +207,6 @@ pub(crate) fn render(
     );
 
     Some(modal)
-}
-
-/// The caret stays on screen: a query wider than the line scrolls left. Without
-/// a sift there is no caret, as typing goes to the list.
-fn render_query(frame: &mut Frame, area: Rect, sift: Option<&SiftView>, theme: Theme) {
-    let query = sift.map_or("", |sift| sift.query.as_str());
-    let line = Line::from(vec![
-        Span::styled(PROMPT, theme.style(Token::HintKey)),
-        Span::raw(query),
-    ]);
-    let width = u16::try_from(line.width()).unwrap_or(u16::MAX);
-    let skipped = width.saturating_add(1).saturating_sub(area.width);
-
-    frame.render_widget(Paragraph::new(line).scroll((0, skipped)), area);
-
-    if sift.is_some() {
-        frame.set_cursor_position((area.x + (width - skipped), area.y));
-    }
 }
 
 /// Sized here: `overlay::render` under-counts embedded newlines.
@@ -364,24 +342,7 @@ mod tests {
 
         assert!(frame.contains("│▌postgres  prod "));
         assert!(frame.contains("│ postgres  staging "));
-        assert!(frame.contains("│ > "));
-    }
-
-    #[test]
-    fn the_caret_sits_after_the_query_and_stays_inside_the_block() {
-        for (query, column) in [("", 2), ("pr", 4), ("a query wider than the line", 9)] {
-            let mut terminal = Terminal::new(TestBackend::new(10, 1)).expect("a backend");
-            let sift = SiftView {
-                query: query.to_owned(),
-                search: None,
-            };
-
-            terminal
-                .draw(|frame| render_query(frame, frame.area(), Some(&sift), Theme::default()))
-                .expect("a frame");
-
-            terminal.backend_mut().assert_cursor_position((column, 0));
-        }
+        assert!(!frame.contains("│ > "));
     }
 
     #[test]
