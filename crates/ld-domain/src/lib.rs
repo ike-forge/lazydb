@@ -40,6 +40,7 @@ pub mod queries;
 pub mod saved;
 pub mod search;
 pub mod selection;
+pub mod slide;
 pub mod sql;
 pub mod state;
 pub mod style;

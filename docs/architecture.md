@@ -40,6 +40,10 @@ every async result re-entering as a `Msg`, frame geometry the one backwards
 edge, messages batched per frame. Unchanged from LazyCassandra
 architecture.md §3.
 
+Queries slides to and from its focused height over `transition_ms`, counted in
+`Msg::Frame`s that `ld-app` sends every 16 ms only while a slide runs, so the
+domain still reads no clock.
+
 ## 4. The shared model
 
 `ld_domain::model` is the vocabulary every panel speaks; adapters map onto

@@ -3,6 +3,7 @@
 //! focused and otherwise hugs its buffer; Contents takes the rest.
 
 use ld_domain::panel::Panel;
+use ld_domain::slide::Toward;
 use ld_domain::view::{PanelBody, ViewModel};
 use ratatui::layout::Rect;
 
@@ -66,15 +67,34 @@ pub enum QueriesHeight {
     Expanded,
     Hug(u16),
     Closed,
+    /// `open` thousandths of the way from resting, where `hug` is `Hug`'s lines
+    /// or `None` for `Closed`, to `Expanded`.
+    Sliding {
+        hug: Option<u16>,
+        open: u16,
+    },
 }
 
 /// Buffer lines: the editor does not wrap, so no width is needed.
 #[must_use]
 pub fn queries_height(view: &ViewModel) -> QueriesHeight {
+    let hug = hug(view);
+    if let Some(slide) = view.slide {
+        let open = match slide.toward() {
+            Toward::Expanded => slide.progress(),
+            Toward::Resting => 1000 - slide.progress(),
+        };
+        return QueriesHeight::Sliding { hug, open };
+    }
     if view.focus == Panel::Queries {
         return QueriesHeight::Expanded;
     }
 
+    hug.map_or(QueriesHeight::Closed, QueriesHeight::Hug)
+}
+
+/// `None` for an empty buffer.
+fn hug(view: &ViewModel) -> Option<u16> {
     let lines = view
         .panels
         .iter()
@@ -86,10 +106,10 @@ pub fn queries_height(view: &ViewModel) -> QueriesHeight {
         .unwrap_or_default();
 
     if lines.iter().all(Vec::is_empty) {
-        return QueriesHeight::Closed;
+        return None;
     }
 
-    QueriesHeight::Hug(u16::try_from(lines.len()).unwrap_or(u16::MAX))
+    Some(u16::try_from(lines.len()).unwrap_or(u16::MAX))
 }
 
 #[must_use]
@@ -121,6 +141,15 @@ fn queries_rows(queries: QueriesHeight, panels_h: u16) -> u16 {
         QueriesHeight::Expanded => percent(panels_h, QUERIES_FOCUS_PERCENT).max(PANEL_MIN_H),
         QueriesHeight::Hug(lines) => lines.min(QUERIES_HUG_MAX_LINES) + QUERIES_CLOSED_H,
         QueriesHeight::Closed => QUERIES_CLOSED_H,
+        QueriesHeight::Sliding { hug, open } => {
+            let rest = queries_rows(
+                hug.map_or(QueriesHeight::Closed, QueriesHeight::Hug),
+                panels_h,
+            );
+            let full = queries_rows(QueriesHeight::Expanded, panels_h);
+            let way = (i32::from(full) - i32::from(rest)) * i32::from(open.min(1000)) / 1000;
+            u16::try_from(i32::from(rest) + way).unwrap_or(full)
+        }
     };
 
     want.min(panels_h - PANEL_MIN_H)

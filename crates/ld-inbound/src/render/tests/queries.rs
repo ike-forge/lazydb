@@ -3,6 +3,8 @@ use super::*;
 fn with_query(text: &str, focus: Panel) -> State {
     let mut state = State::default();
     state.focus_on(focus);
+    // Drawn where it settles.
+    state.slide = None;
     state.queries.start_editing();
     for character in text.chars() {
         let key = if character == '\n' {
@@ -329,4 +331,32 @@ fn an_open_prompts_own_cursor_replaces_the_editors() {
         "a prompt outranks focus exactly as a message or the palette does; \
          the cursor shown is the prompt's own, not the editor's"
     );
+}
+
+fn queries_height_after(frames: usize) -> usize {
+    let mut state = State::default();
+    state.focus_on(Panel::Queries);
+    for _ in 0..frames {
+        let _effects = ld_domain::update(&mut state, ld_domain::Msg::Frame);
+    }
+    geometry_of(80, 24, &state).height(Panel::Queries)
+}
+
+#[test]
+fn focusing_queries_grows_it_from_closed_to_its_share() {
+    let closed = queries_height_after(0);
+    let partway = queries_height_after(3);
+    let settled = queries_height_after(20);
+    assert!(
+        closed < partway && partway < settled,
+        "{closed} {partway} {settled}"
+    );
+}
+
+#[test]
+fn a_zero_transition_opens_queries_at_once() {
+    let mut state = State::default();
+    state.config.transition = ld_domain::config::TransitionMs::try_new(0).unwrap();
+    state.focus_on(Panel::Queries);
+    assert_eq!(state.slide, None);
 }

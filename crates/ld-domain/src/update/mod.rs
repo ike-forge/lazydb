@@ -92,6 +92,8 @@ pub enum Msg {
     Measured(Geometry),
     /// The domain reads no clock; time arrives here.
     Tick(Stamp),
+    /// Sent only while [`State::slide`] runs.
+    Frame,
     Connected {
         conn: ConnId,
         posture: Posture,
@@ -339,6 +341,17 @@ fn described(state: &State) -> Option<Described> {
 fn apply(state: &mut State, msg: Msg) -> Vec<Effect> {
     match msg {
         Msg::Tick(now) => tick(state, now),
+        Msg::Frame => {
+            if state
+                .slide
+                .as_mut()
+                .is_some_and(crate::slide::Slide::advance)
+            {
+                state.slide = None;
+            }
+            state.mark_dirty();
+            Vec::new()
+        }
 
         // Left standing, the flash would contend with a fresh `v` for the same
         // band.

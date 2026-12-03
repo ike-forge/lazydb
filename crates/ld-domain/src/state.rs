@@ -23,6 +23,7 @@ use crate::posture::Posture;
 use crate::queries::{QueriesPanel, QueriesTab};
 use crate::saved::Saved;
 use crate::search::{Search, Searched};
+use crate::slide::{Slide, Toward};
 use crate::style::Severity;
 use crate::theme::ThemeChoice;
 use crate::tree::{Node, TablesPanel};
@@ -45,6 +46,8 @@ pub struct State {
     /// A result whose id is absent was cancelled, and is dropped.
     pub in_flight: BTreeMap<QueryId, Statement>,
     pub loader: Loader,
+    /// Queries on its way to or from its focused height.
+    pub slide: Option<crate::slide::Slide>,
     pub flash: Option<Flash>,
     pub held: Option<crate::pointer::Held>,
     pub toast: Option<Toast>,
@@ -97,6 +100,15 @@ impl State {
                 self.show_queries_tab(QueriesTab::Sql);
                 self.queries.stop_editing();
             }
+        }
+
+        if self.focus == Panel::Queries || panel == Panel::Queries {
+            let toward = if panel == Panel::Queries {
+                Toward::Expanded
+            } else {
+                Toward::Resting
+            };
+            self.slide = Slide::start(self.config.transition, toward, self.slide);
         }
 
         self.focus = panel;

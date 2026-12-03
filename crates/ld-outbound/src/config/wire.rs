@@ -52,6 +52,7 @@ pub(crate) struct Layer {
     pub(crate) background: Option<Located<String>>,
     pub(crate) icons: Option<bool>,
     pub(crate) mouse: Option<bool>,
+    pub(crate) transition_ms: Option<Located<u16>>,
     pub(crate) default_connection: Option<Located<String>>,
     pub(crate) layout: Option<LayoutLayer>,
     pub(crate) grid: Option<GridLayer>,
@@ -78,6 +79,7 @@ impl Layer {
         at(self.theme.as_mut(), source, origin);
         at(self.background.as_mut(), source, origin);
         at(self.default_connection.as_mut(), source, origin);
+        at(self.transition_ms.as_mut(), source, origin);
 
         if let Some(layout) = self.layout.as_mut() {
             at(layout.sidebar.as_mut(), source, origin);

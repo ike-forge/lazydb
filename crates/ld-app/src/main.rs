@@ -47,6 +47,21 @@ fn spawn_ticker(tx: mpsc::UnboundedSender<Incoming>) {
     });
 }
 
+/// Frames only while a slide runs: idle, the loop wakes for input and ticks.
+async fn next(
+    rx: &mut mpsc::UnboundedReceiver<Incoming>,
+    frames: &mut tokio::time::Interval,
+    sliding: bool,
+) -> Option<Incoming> {
+    if !sliding {
+        return rx.recv().await;
+    }
+    tokio::select! {
+        incoming = rx.recv() => incoming,
+        _ = frames.tick() => Some(Msg::Frame.into()),
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     // Before the terminal is touched, so usage errors and `--help` land in the
@@ -186,18 +201,22 @@ async fn run(
     report(&tx, &mut measured, rendered.geometry);
     state.dirty = false;
 
+    let mut frames = interval(Duration::from_millis(u64::from(ld_domain::slide::FRAME_MS)));
+    frames.set_missed_tick_behavior(MissedTickBehavior::Skip);
+
     // A gesture carried from the last batch, to resolve after the draw.
     let mut carried: Option<Incoming> = None;
 
     loop {
         let incoming = if let Some(incoming) = carried.take() {
             incoming
-        } else if let Some(incoming) = rx.recv().await {
+        } else if let Some(incoming) = next(&mut rx, &mut frames, state.slide.is_some()).await {
             incoming
         } else {
             break;
         };
 
+        let sliding = state.slide.is_some();
         let mut batch = Some(incoming);
         while let Some(incoming) = batch {
             if let Some(msg) = resolve(incoming, &map) {
@@ -231,6 +250,11 @@ async fn run(
 
         if state.should_quit {
             break;
+        }
+
+        // An idle interval would fire at once and skip the slide's first frame.
+        if state.slide.is_some() && !sliding {
+            frames.reset();
         }
 
         if state.dirty {

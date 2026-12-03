@@ -60,6 +60,7 @@ bounded!(MaxColumnWidth, u16, "max_column_width", 1, 512, 30);
 bounded!(PageRows, u32, "page_rows", 1, 100_000, 200);
 bounded!(PageSize, u32, "page_size", 1, 100_000, 5_000);
 bounded!(HistoryLimit, u32, "limit", 0, 10_000, 100);
+bounded!(TransitionMs, u16, "transition_ms", 0, 1_000, 200);
 
 impl HistoryLimit {
     /// Zero keeps nothing.
@@ -588,6 +589,8 @@ pub struct Config {
     pub background: Background,
     pub icons: Icons,
     pub mouse: Mouse,
+    /// How long Queries takes to open or close; zero is instant.
+    pub transition: TransitionMs,
     pub layout: PanelRatios,
     pub grid: GridConfig,
     pub history: HistoryConfig,

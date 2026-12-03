@@ -10,7 +10,8 @@ use ld_domain::config::{
     ConnectionConfig, ConnectionName, Consistency, Credential, Credentials, CustomTheme,
     Diagnostic, Discovery, DriverConfig, ExportConfig, GridConfig, HistoryConfig, HistoryLimit,
     Icons, LogConfig, MaxColumnWidth, Millis, Mouse, Origin, OutOfRange, PageRows, PageSize,
-    PanelRatios, PostgresTarget, Rgb, Span, SslMode, Target, Tls, TlsSettings, Trust, Verification,
+    PanelRatios, PostgresTarget, Rgb, Span, SslMode, Target, Tls, TlsSettings, TransitionMs, Trust,
+    Verification,
 };
 use ld_domain::posture::Posture;
 use ld_domain::style::Severity;
@@ -121,6 +122,12 @@ pub(crate) fn validate(merged: Layer) -> (Config, Vec<Diagnostic>) {
         background: background(merged.background, &mut report),
         icons: merged.icons.map_or_else(Default::default, bool_to_icons),
         mouse: merged.mouse.map_or_else(Default::default, bool_to_mouse),
+        transition: merged
+            .transition_ms
+            .and_then(|value| {
+                report.keep(TransitionMs::try_new(value.value), &value, "transition_ms")
+            })
+            .unwrap_or_default(),
         layout: layout(merged.layout, &mut report),
         grid: grid(merged.grid, &mut report),
         history: history(merged.history, &mut report),

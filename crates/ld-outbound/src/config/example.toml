@@ -21,6 +21,9 @@
 #                               # through. A hex overrides the `base` role only.
 # icons      = true
 
+# transition_ms = 200          # 0..=1000; how long the Queries panel takes
+#                               # to open or close. 0 is instant.
+
 # ── input ─────────────────────────────────────────────────────
 # mouse = true
 
