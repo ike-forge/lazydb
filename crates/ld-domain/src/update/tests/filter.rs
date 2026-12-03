@@ -109,7 +109,7 @@ fn a_filter_is_applied_when_the_prompt_closes_and_not_before() {
 #[test]
 fn escape_leaves_the_column_filtered_exactly_as_it_was() {
     let mut state = columnar_grid(1);
-    state.contents.set_filter(1, Search::new("aarhus"));
+    state.contents.set_filter(1, Search::literal("aarhus"));
     press(&mut state, Key::Char('f'));
 
     type_into(&mut state, "x");
@@ -122,7 +122,7 @@ fn escape_leaves_the_column_filtered_exactly_as_it_was() {
 #[test]
 fn the_prompt_opens_on_the_filter_already_standing_so_deleting_it_clears() {
     let mut state = columnar_grid(1);
-    state.contents.set_filter(1, Search::new("berlin"));
+    state.contents.set_filter(1, Search::literal("berlin"));
 
     press(&mut state, Key::Char('f'));
     assert_eq!(filter_prompt(&state).query(), "berlin");
@@ -139,8 +139,8 @@ fn the_prompt_opens_on_the_filter_already_standing_so_deleting_it_clears() {
 #[test]
 fn c_clears_the_filter_on_the_column_the_cursor_is_on() {
     let mut state = columnar_grid(1);
-    state.contents.set_filter(0, Search::new("a"));
-    state.contents.set_filter(1, Search::new("berlin"));
+    state.contents.set_filter(0, Search::literal("a"));
+    state.contents.set_filter(1, Search::literal("berlin"));
 
     press(&mut state, Key::Char('c'));
 
@@ -199,7 +199,7 @@ fn a_filter_that_shrinks_the_grid_pulls_the_row_cursor_back() {
 #[test]
 fn a_column_yanks_the_rows_the_grid_is_showing() {
     let mut state = columnar_grid(0);
-    state.contents.set_filter(1, Search::new("berlin"));
+    state.contents.set_filter(1, Search::literal("berlin"));
     state.contents.cycle_sort(0);
 
     let effects = press(&mut state, Key::Char('y'));
@@ -239,7 +239,7 @@ fn exporting_the_fetched_rows_writes_the_ones_the_grid_is_showing() {
         crate::config::MaxColumnWidth::default(),
         QueryId::next,
     );
-    state.contents.set_filter(0, Search::new("keep"));
+    state.contents.set_filter(0, Search::literal("keep"));
 
     open_form(&mut state);
     for _ in 0..2 {
@@ -363,7 +363,7 @@ fn the_clear_filter_hint_is_greyed_until_there_is_one_to_clear() {
 
     assert_eq!(liveness(&state), crate::view::Liveness::Inert);
 
-    state.contents.set_filter(0, Search::new("bob"));
+    state.contents.set_filter(0, Search::literal("bob"));
 
     assert_eq!(liveness(&state), crate::view::Liveness::Live);
 }

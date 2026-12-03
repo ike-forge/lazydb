@@ -193,7 +193,10 @@ fn a_live_sift_over_the_picker_shows_the_prompts_bar() {
     state.overlay = Some(Overlay::Themes {
         cursor: Cursor::default(),
         restored: ThemeChoice::default(),
-        sift: Some(crate::search::Sift::opened(0)),
+        sift: Some(crate::search::Sift::opened(
+            0,
+            crate::search::Matching::Fuzzy,
+        )),
     });
 
     let bar = bar(&state);
@@ -313,7 +316,10 @@ fn a_live_sift_in_the_connection_picker_shows_the_prompts_bar() {
     state.config.connections = vec![connection()];
     state.overlay = Some(Overlay::Connections {
         cursor: Cursor::default(),
-        sift: Some(crate::search::Sift::opened(0)),
+        sift: Some(crate::search::Sift::opened(
+            0,
+            crate::search::Matching::Fuzzy,
+        )),
     });
 
     let bar = bar(&state);
@@ -387,7 +393,7 @@ fn the_bar_names_esc_clear_only_where_a_search_is_applied() {
     state.focus_on(Panel::Objects);
     assert!(bar(&state).global.iter().all(|hint| hint.action != "clear"));
 
-    state.apply_search(Searched::Tables, Search::new("o"));
+    state.apply_search(Searched::Tables, Search::fuzzy("o"));
 
     assert!(
         bar(&state)
@@ -409,7 +415,7 @@ fn the_bar_names_n_only_where_a_search_is_applied() {
             .all(|hint| hint.action != "next match")
     );
 
-    state.apply_search(Searched::Tables, Search::new("o"));
+    state.apply_search(Searched::Tables, Search::fuzzy("o"));
 
     assert!(
         bar(&state)
@@ -430,7 +436,7 @@ fn next_match_hint(bar: &HintBar) -> &Hint {
 fn the_next_match_hint_is_inert_when_the_term_matches_nothing() {
     let mut state = crate::view::tests_support::tabled(&[("shop", &["orders"])]);
     state.focus_on(Panel::Objects);
-    state.apply_search(Searched::Tables, Search::new("zzz"));
+    state.apply_search(Searched::Tables, Search::fuzzy("zzz"));
 
     assert_eq!(
         next_match_hint(&bar(&state)).liveness,
@@ -443,7 +449,7 @@ fn the_next_match_hint_is_inert_when_the_term_matches_nothing() {
 fn the_next_match_hint_is_live_when_something_matches() {
     let mut state = crate::view::tests_support::tabled(&[("shop", &["orders"])]);
     state.focus_on(Panel::Objects);
-    state.apply_search(Searched::Tables, Search::new("shop"));
+    state.apply_search(Searched::Tables, Search::fuzzy("shop"));
 
     assert_eq!(next_match_hint(&bar(&state)).liveness, Liveness::Live);
 }
@@ -452,7 +458,7 @@ fn the_next_match_hint_is_live_when_something_matches() {
 fn the_next_match_hint_is_inert_in_contents_with_no_page_loaded() {
     let mut state = fits();
     state.focus_on(Panel::Contents);
-    state.apply_search(Searched::Contents, Search::new("id"));
+    state.apply_search(Searched::Contents, Search::literal("id"));
 
     assert_eq!(
         next_match_hint(&bar(&state)).liveness,

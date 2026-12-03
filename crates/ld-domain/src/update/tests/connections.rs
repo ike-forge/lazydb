@@ -185,6 +185,24 @@ fn a_term_filters_the_picker_and_enter_connects_to_what_it_left() {
 }
 
 #[test]
+fn a_term_reaches_a_connection_by_scattered_letters() {
+    let mut state = started_on(config_of(&["prod", "staging", "dev"]));
+
+    press(&mut state, Key::Char('/'));
+    for character in "stg".chars() {
+        press(&mut state, Key::Char(character));
+    }
+    press(&mut state, Key::Enter);
+    let effects = press(&mut state, Key::Enter);
+
+    assert!(
+        matches!(effects.as_slice(), [Effect::Connect { target, .. }]
+            if target.name.as_str() == "staging"),
+        "{effects:?}"
+    );
+}
+
+#[test]
 fn a_term_that_matches_nothing_opens_nothing_and_restores_the_cursor() {
     let mut state = started_on(config_of(&["prod", "staging", "dev"]));
     press(&mut state, Key::Char('j'));

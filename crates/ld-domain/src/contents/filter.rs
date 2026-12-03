@@ -41,7 +41,7 @@ impl Filter {
     /// `None` for an empty query, which clears the filter.
     #[must_use]
     pub fn search(&self) -> Option<Search> {
-        Search::new(&self.query)
+        Search::literal(&self.query)
     }
 
     pub fn push(&mut self, character: char) {
@@ -59,7 +59,7 @@ mod tests {
 
     #[test]
     fn a_filter_prompt_opens_on_the_term_already_standing() {
-        let filter = Filter::opened(1, "city", Search::new("berlin").as_ref());
+        let filter = Filter::opened(1, "city", Search::literal("berlin").as_ref());
 
         assert_eq!(filter.query(), "berlin");
         assert_eq!(filter.name(), "city");
@@ -68,7 +68,7 @@ mod tests {
 
     #[test]
     fn emptying_a_filter_prompt_is_what_clears_the_filter() {
-        let mut filter = Filter::opened(0, "name", Search::new("ada").as_ref());
+        let mut filter = Filter::opened(0, "name", Search::literal("ada").as_ref());
 
         for _ in 0..3 {
             filter.pop();

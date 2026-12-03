@@ -92,6 +92,18 @@ fn jump_to_match(state: &mut State, target: Searched, from: Origin, direction: D
     }
 }
 
+/// Fuzzy hits differ in quality, so typing lands on the best; `n`/`N` still
+/// walk in tree order.
+fn jump_to_best_table(state: &mut State, origin: Origin) {
+    let row = state
+        .schema()
+        .and_then(|schema| state.tables.best_match(schema, origin.row));
+    match row {
+        Some(row) => state.move_tree_cursor(row),
+        None => restore_origin(state, Searched::Tables, origin),
+    }
+}
+
 /// Motions, so an extending range follows them.
 pub(super) fn next_match_key(state: &mut State, direction: Direction) {
     let Some(target) = Searched::of(state.focus()) else {
@@ -142,7 +154,12 @@ pub(super) fn search_key(state: &mut State, key: Key) -> Vec<Effect> {
 
     let (target, search, origin) = (prompt.target(), prompt.search(), prompt.origin());
     state.apply_search(target, search);
-    jump_to_match(state, target, origin, Direction::Forwards);
+    match target {
+        Searched::Tables => jump_to_best_table(state, origin),
+        Searched::Ddl | Searched::Contents | Searched::Queries => {
+            jump_to_match(state, target, origin, Direction::Forwards);
+        }
+    }
 
     Vec::new()
 }

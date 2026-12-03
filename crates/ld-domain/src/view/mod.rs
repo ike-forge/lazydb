@@ -997,7 +997,7 @@ mod tests {
         let mut state = tabled(&[("shop", &["orders"])]);
         state.apply_search(
             crate::search::Searched::Contents,
-            crate::search::Search::new("ORD"),
+            crate::search::Search::literal("ORD"),
         );
 
         let view = view_model(&state);
@@ -1022,7 +1022,7 @@ mod tests {
         state.tables.open(&schema);
         state.apply_search(
             crate::search::Searched::Ddl,
-            crate::search::Search::new("order"),
+            crate::search::Search::literal("order"),
         );
 
         assert!(

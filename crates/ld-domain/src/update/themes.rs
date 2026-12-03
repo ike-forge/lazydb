@@ -4,7 +4,7 @@ use crate::config::Config;
 use crate::log::Outcome;
 use crate::model::Key;
 use crate::overlay::{Message, Overlay};
-use crate::search::Sift;
+use crate::search::{Matching, Sift};
 use crate::state::State;
 use crate::style::Severity;
 use crate::theme::{BuiltIn, ThemeChoice};
@@ -123,7 +123,7 @@ pub(super) fn themes_key(state: &mut State, key: Key) -> Vec<Effect> {
         Key::PageUp => cursor.page_up(height),
         Key::Home => cursor.to_start(),
         Key::End => cursor.to_end(last),
-        Key::Char('/') => *sift = Some(Sift::opened(cursor.index())),
+        Key::Char('/') => *sift = Some(Sift::opened(cursor.index(), Matching::Fuzzy)),
         _ => {}
     }
 

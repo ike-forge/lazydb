@@ -423,7 +423,7 @@ mod tests {
     fn a_search_is_read_back_from_the_panel_it_was_applied_to() {
         let mut state = State::default();
 
-        state.apply_search(Searched::Ddl, Search::new("ttl"));
+        state.apply_search(Searched::Ddl, Search::literal("ttl"));
 
         assert_eq!(state.search(Searched::Ddl).map(Search::as_str), Some("ttl"));
         assert_eq!(state.search(Searched::Tables), None);
@@ -434,8 +434,8 @@ mod tests {
     fn the_three_searches_are_independent() {
         let mut state = State::default();
 
-        state.apply_search(Searched::Tables, Search::new("ord"));
-        state.apply_search(Searched::Contents, Search::new("null"));
+        state.apply_search(Searched::Tables, Search::fuzzy("ord"));
+        state.apply_search(Searched::Contents, Search::literal("null"));
 
         assert_eq!(
             state.search(Searched::Tables).map(Search::as_str),
@@ -450,7 +450,7 @@ mod tests {
     #[test]
     fn applying_none_clears_the_one_that_was_there() {
         let mut state = State::default();
-        state.apply_search(Searched::Tables, Search::new("ord"));
+        state.apply_search(Searched::Tables, Search::fuzzy("ord"));
 
         state.apply_search(Searched::Tables, None);
 
@@ -461,7 +461,7 @@ mod tests {
     fn the_trails_search_is_read_back_from_the_panel_it_was_applied_to() {
         let mut state = State::default();
 
-        state.apply_search(Searched::Queries, Search::new("delete"));
+        state.apply_search(Searched::Queries, Search::literal("delete"));
 
         assert_eq!(
             state.search(Searched::Queries).map(Search::as_str),
@@ -474,7 +474,7 @@ mod tests {
         let mut state = State::default();
         state.log.selection.start(0);
 
-        state.apply_search(Searched::Queries, Search::new("delete"));
+        state.apply_search(Searched::Queries, Search::literal("delete"));
 
         assert!(!state.log.selection.is_active());
     }

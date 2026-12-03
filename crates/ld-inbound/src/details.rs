@@ -803,7 +803,7 @@ mod tests {
     fn a_match_a_wrap_split_is_painted_on_neither_half() {
         // "for one" straddles the wrap, so no fragment holds the whole term.
         let theme = Theme::default();
-        let search = Search::new("for one").expect("non-empty");
+        let search = Search::literal("for one").expect("non-empty");
         let style = theme.style(Token::Faint);
 
         let lines = property_lines(

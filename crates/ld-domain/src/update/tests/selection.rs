@@ -244,7 +244,7 @@ fn escape_freezes_a_live_range_before_it_clears_one() {
 #[test]
 fn escape_prefers_the_selection_to_the_search() {
     let mut state = browsing(&["alpha", "beta"]);
-    state.apply_search(Searched::Tables, Search::new("a"));
+    state.apply_search(Searched::Tables, Search::fuzzy("a"));
     press(&mut state, Key::Char('v'));
     press(&mut state, Key::Escape);
 
@@ -334,7 +334,7 @@ fn a_search_clears_the_range_it_would_renumber() {
     press(&mut state, Key::Char('j'));
     press(&mut state, Key::Char('v'));
 
-    state.apply_search(Searched::Tables, Search::new("a"));
+    state.apply_search(Searched::Tables, Search::fuzzy("a"));
 
     assert!(!state.tables.selection.is_active());
 }

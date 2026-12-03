@@ -10,7 +10,7 @@ use crate::contents::{SelectionMode, Subject};
 use crate::edit::{Edited, Field};
 use crate::model::{Row, Value};
 use crate::overlay::Message;
-use crate::search::{Direction, Search, Sift};
+use crate::search::{Direction, Matching, Search, Sift};
 use crate::selection::{Range, Ranges, Selection};
 use crate::style::Segment;
 use crate::viewport::{Scroll, Span};
@@ -644,7 +644,7 @@ impl Inspector {
     /// Clears the search at once, as a panel's prompt does.
     pub fn open_search(&mut self) {
         self.seek = Some(Seek {
-            sift: Sift::opened(self.cursor),
+            sift: Sift::opened(self.cursor, Matching::Literal),
             previous: self.search.take(),
             strip: self.strip,
         });

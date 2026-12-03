@@ -50,6 +50,17 @@ fn typing_in_the_picker_narrows_the_list_to_the_matches() {
 }
 
 #[test]
+fn a_theme_is_reached_by_scattered_letters() {
+    let mut state = measured(&["a"]);
+    press_binding(&mut state, KeyPress::ctrl(Key::Char('t')));
+
+    press(&mut state, Key::Char('/'));
+    type_into(&mut state, "qldk");
+
+    assert_eq!(picker_labels(&state), ["Quill dark"]);
+}
+
+#[test]
 fn a_searched_row_previews_its_theme() {
     let mut state = measured(&["a"]);
     press_binding(&mut state, KeyPress::ctrl(Key::Char('t')));

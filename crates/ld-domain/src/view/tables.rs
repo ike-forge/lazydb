@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn a_search_that_matches_nothing_says_so_rather_than_naming_the_cluster_empty() {
         let mut state = tabled(&[("shop", &["orders"])]);
-        state.apply_search(Searched::Tables, Search::new("zzz"));
+        state.apply_search(Searched::Tables, Search::fuzzy("zzz"));
 
         assert_eq!(
             tables_body(&state),
@@ -495,7 +495,7 @@ mod tests {
     #[test]
     fn a_search_keeps_the_namespaces_it_reaches() {
         let mut state = tabled(&[("shop", &["orders"]), ("logs", &["spans"])]);
-        state.apply_search(Searched::Tables, Search::new("orders"));
+        state.apply_search(Searched::Tables, Search::fuzzy("orders"));
 
         let PanelBody::Tree { rows, .. } = tables_body(&state) else {
             panic!("a search that matches must leave a tree");

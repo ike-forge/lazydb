@@ -103,7 +103,7 @@ fn enter_commits_and_closes_leaving_the_search_applied() {
 #[test]
 fn an_empty_commit_clears_the_search() {
     let mut state = browsing_tables(&[("shop", &["orders"])]);
-    state.apply_search(Searched::Tables, Search::new("o"));
+    state.apply_search(Searched::Tables, Search::fuzzy("o"));
     press(&mut state, Key::Char('/'));
 
     press(&mut state, Key::Enter);
@@ -115,7 +115,7 @@ fn an_empty_commit_clears_the_search() {
 #[test]
 fn backspacing_a_query_to_empty_clears_the_search_live() {
     let mut state = browsing_tables(&[("shop", &["orders"])]);
-    state.apply_search(Searched::Tables, Search::new("o"));
+    state.apply_search(Searched::Tables, Search::fuzzy("o"));
     press(&mut state, Key::Char('/'));
     press(&mut state, Key::Char('o'));
 
@@ -148,6 +148,52 @@ fn typing_a_term_selects_the_first_match() {
         panic!("the cursor must be on the matching table");
     };
     assert!(table.name.contains("orders"));
+}
+
+#[test]
+fn a_fuzzy_term_finds_tables_it_is_not_a_substring_of() {
+    let mut state = browsing_tables(&[(
+        "media",
+        &["video_chunks", "video_chunk_details", "videos"][..],
+    )]);
+    state.focus_on(Panel::Objects);
+    press(&mut state, Key::Char('/'));
+
+    for character in "vidchunk".chars() {
+        press(&mut state, Key::Char(character));
+    }
+
+    let schema = state.schema().expect("schema loaded");
+    let names: Vec<&str> = state
+        .tables
+        .rows(schema)
+        .iter()
+        .filter_map(|node| match node {
+            Node::Table { table, .. } => Some(table.name.as_str()),
+            Node::Database { .. } | Node::Schema { .. } => None,
+        })
+        .collect();
+    assert_eq!(names, ["video_chunk_details", "video_chunks"]);
+    let Some(Node::Table { table, .. }) = state.tables.selected(schema) else {
+        panic!("the cursor must be on a matching table");
+    };
+    assert_eq!(table.name, "video_chunk_details", "the first in tree order");
+}
+
+#[test]
+fn typing_lands_on_the_best_match_and_n_keeps_tree_order() {
+    let mut state = browsing_tables(&[("shop", &["o_r_d_e_r_s", "orders"][..])]);
+    state.focus_on(Panel::Objects);
+    press(&mut state, Key::Char('/'));
+
+    for character in "orders".chars() {
+        press(&mut state, Key::Char(character));
+    }
+    assert_eq!(state.tables.cursor().index(), 2, "\"orders\" outscores");
+
+    press(&mut state, Key::Enter);
+    press(&mut state, Key::Char('n'));
+    assert_eq!(state.tables.cursor().index(), 1, "n wraps to the next row");
 }
 
 #[test]
@@ -304,7 +350,7 @@ fn n_walks_to_the_next_match_and_wraps() {
     let mut state = loaded();
     state.focus_on(Panel::Objects);
     // "billing" lacks an "o", leaving two matches.
-    state.apply_search(Searched::Tables, Search::new("o"));
+    state.apply_search(Searched::Tables, Search::fuzzy("o"));
 
     press(&mut state, Key::Char('n'));
     assert_eq!(
@@ -326,7 +372,7 @@ fn shift_n_walks_backwards() {
     // Three rows that all match, so `n` and `N` land differently.
     let mut state = browsing_tables(&[("box", &[]), ("shop", &["orders"])]);
     state.focus_on(Panel::Objects);
-    state.apply_search(Searched::Tables, Search::new("o"));
+    state.apply_search(Searched::Tables, Search::fuzzy("o"));
     // Rows: "box" (0), "shop" (1, forced open), "orders" (2).
     state.move_tree_cursor(1);
 
@@ -375,7 +421,7 @@ fn n_types_a_character_in_queries() {
 fn a_live_range_follows_an_n() {
     let mut state = browsing_tables(&[("box", &[]), ("shop", &["orders"])]);
     state.focus_on(Panel::Objects);
-    state.apply_search(Searched::Tables, Search::new("o"));
+    state.apply_search(Searched::Tables, Search::fuzzy("o"));
     state.move_tree_cursor(1);
 
     press(&mut state, Key::Char('v'));
@@ -396,7 +442,7 @@ fn a_live_range_follows_an_n() {
 #[test]
 fn escape_cancels_the_prompt_restoring_the_search_that_was_there() {
     let mut state = browsing_tables(&[("shop", &["orders", "users"])]);
-    state.apply_search(Searched::Tables, Search::new("orders"));
+    state.apply_search(Searched::Tables, Search::fuzzy("orders"));
     press(&mut state, Key::Char('/'));
     press(&mut state, Key::Char('u'));
 
@@ -414,7 +460,7 @@ fn escape_cancels_the_prompt_restoring_the_search_that_was_there() {
 fn escape_clears_the_focused_panels_search_when_no_overlay_is_up() {
     let mut state = browsing_tables(&[("shop", &["orders"])]);
     state.focus_on(Panel::Contents);
-    state.apply_search(Searched::Contents, Search::new("o"));
+    state.apply_search(Searched::Contents, Search::literal("o"));
 
     press(&mut state, Key::Escape);
 
@@ -424,7 +470,7 @@ fn escape_clears_the_focused_panels_search_when_no_overlay_is_up() {
 #[test]
 fn escape_prefers_the_overlay_to_the_search() {
     let mut state = browsing_tables(&[("shop", &["orders"])]);
-    state.apply_search(Searched::Tables, Search::new("o"));
+    state.apply_search(Searched::Tables, Search::fuzzy("o"));
     state.overlay = Some(Overlay::Message(Message {
         title: "t".to_owned(),
         message: "m".to_owned(),
@@ -456,7 +502,7 @@ fn tab_is_inert_while_the_prompt_is_up() {
 #[test]
 fn a_click_cancels_the_prompt() {
     let mut state = browsing_tables(&[("shop", &["orders", "users"])]);
-    state.apply_search(Searched::Tables, Search::new("orders"));
+    state.apply_search(Searched::Tables, Search::fuzzy("orders"));
     press(&mut state, Key::Char('/'));
     press(&mut state, Key::Char('u'));
 

@@ -167,7 +167,7 @@ mod tests {
     fn a_tab_change_leaves_the_search_where_it_was() {
         // Applied to the panel, not a tab.
         let mut panel = DdlPanel::default();
-        panel.set_search(Search::new("id"));
+        panel.set_search(Search::literal("id"));
 
         panel.show(StructureTab::Indexes);
 

@@ -205,7 +205,7 @@ fn sweep_fixtures() -> Vec<State> {
         SelectionMode::Column,
         "the fixture is the one column mode reaches in a single press"
     );
-    columnar.contents.set_filter(0, Search::new("1"));
+    columnar.contents.set_filter(0, Search::literal("1"));
 
     // On the scope radios, where `space` toggles; `ROW_LIMIT` so there is a
     // scope to toggle to.
@@ -215,7 +215,7 @@ fn sweep_fixtures() -> Vec<State> {
 
     let mut searched = browsing_tables(&[("shop", &["orders"])]);
     searched.geometry = geometry;
-    searched.apply_search(Searched::Tables, Search::new("o"));
+    searched.apply_search(Searched::Tables, Search::fuzzy("o"));
 
     // The typed spelling is left out: every printable key is text there.
     let mut droppable = droppable_tree();

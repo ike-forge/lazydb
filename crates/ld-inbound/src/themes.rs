@@ -182,7 +182,7 @@ mod tests {
     fn a_matched_span_is_marked_in_a_label() {
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("a backend");
         let choice = ThemeChoice::default();
-        let search = Search::new("quill");
+        let search = Search::fuzzy("quill");
         let total = every_label().len();
         let kept: Vec<String> = every_label()
             .into_iter()
@@ -230,7 +230,7 @@ mod tests {
         let theme = Theme::of(&choice);
 
         terminal
-            .draw(|frame| render(frame, &[], total, 0, Search::new("zzz").as_ref(), theme))
+            .draw(|frame| render(frame, &[], total, 0, Search::fuzzy("zzz").as_ref(), theme))
             .expect("a frame");
 
         let buffer = terminal.backend().buffer().clone();

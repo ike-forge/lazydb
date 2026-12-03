@@ -456,7 +456,7 @@ mod tests {
     fn a_filter_drops_the_rows_it_does_not_match() {
         let mut panel = arranged();
 
-        panel.set_filter(1, Search::new("berlin"));
+        panel.set_filter(1, Search::literal("berlin"));
 
         assert_eq!(
             drawn(&panel, 0),
@@ -474,8 +474,8 @@ mod tests {
     fn filters_on_two_columns_narrow_each_other() {
         let mut panel = arranged();
 
-        panel.set_filter(1, Search::new("berlin"));
-        panel.set_filter(0, Search::new("cl"));
+        panel.set_filter(1, Search::literal("berlin"));
+        panel.set_filter(0, Search::literal("cl"));
 
         assert_eq!(drawn(&panel, 0), ["Cleo"]);
     }
@@ -483,7 +483,7 @@ mod tests {
     #[test]
     fn clearing_a_filter_puts_its_rows_back() {
         let mut panel = arranged();
-        panel.set_filter(1, Search::new("aarhus"));
+        panel.set_filter(1, Search::literal("aarhus"));
 
         panel.set_filter(1, None);
 
@@ -495,7 +495,7 @@ mod tests {
     fn a_filter_and_a_sort_compose() {
         let mut panel = arranged();
 
-        panel.set_filter(1, Search::new("berlin"));
+        panel.set_filter(1, Search::literal("berlin"));
         panel.cycle_sort(0);
 
         assert_eq!(
@@ -509,7 +509,7 @@ mod tests {
     fn a_filter_matching_nothing_leaves_a_page_with_no_rows_to_draw() {
         let mut panel = arranged();
 
-        panel.set_filter(0, Search::new("zzz"));
+        panel.set_filter(0, Search::literal("zzz"));
 
         assert_eq!(panel.row_count(), 0);
         assert!(panel.loaded().expect("a page").is_empty());
@@ -536,8 +536,8 @@ mod tests {
     #[test]
     fn a_search_walks_the_rows_the_filter_left_and_not_the_ones_it_dropped() {
         let mut panel = arranged();
-        panel.set_filter(1, Search::new("berlin"));
-        panel.set_search(Search::new("cleo"));
+        panel.set_filter(1, Search::literal("berlin"));
+        panel.set_search(Search::literal("cleo"));
 
         assert_eq!(
             panel.next_match((0, 0), Direction::Forwards),
@@ -561,7 +561,7 @@ mod tests {
         );
 
         panel.cycle_sort(0);
-        panel.set_filter(0, Search::new("x"));
+        panel.set_filter(0, Search::literal("x"));
 
         assert_eq!(panel.loaded().and_then(GridPage::sort), None);
         assert_eq!(panel.filter(0), None);
@@ -643,7 +643,7 @@ mod tests {
     #[test]
     fn an_appended_page_is_filtered_as_it_lands() {
         let mut panel = arranged_page(Some(PagingState(vec![1])));
-        panel.set_filter(1, Search::new("berlin"));
+        panel.set_filter(1, Search::literal("berlin"));
         panel.fetch_one(QueryId::next).expect("a page");
 
         land(
@@ -667,7 +667,7 @@ mod tests {
     #[test]
     fn a_search_reaches_an_appended_row() {
         let mut panel = pageable(3);
-        panel.set_search(Search::new("7"));
+        panel.set_search(Search::literal("7"));
         assert_eq!(panel.next_match((0, 0), Direction::Forwards), None);
         panel.fetch_one(QueryId::next).expect("a page");
 

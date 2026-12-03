@@ -833,7 +833,7 @@ fn a_message_arriving_over_an_open_prompt_restores_the_previous_search() {
             took: Duration::ZERO,
         },
     );
-    state.apply_search(Searched::Tables, Search::new("shop"));
+    state.apply_search(Searched::Tables, Search::fuzzy("shop"));
 
     press(&mut state, Key::Char('/'));
     press(&mut state, Key::Char('o'));

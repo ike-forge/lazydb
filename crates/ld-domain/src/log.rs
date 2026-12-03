@@ -463,7 +463,7 @@ mod tests {
     fn setting_a_search_is_read_back() {
         let mut log = Log::default();
 
-        log.set_search(Search::new("delete"));
+        log.set_search(Search::literal("delete"));
 
         assert_eq!(log.search().map(Search::as_str), Some("delete"));
     }
@@ -474,7 +474,7 @@ mod tests {
         log.push(done("SELECT one"));
         log.push(done("DELETE two"));
         log.push(done("SELECT three"));
-        log.set_search(Search::new("delete"));
+        log.set_search(Search::literal("delete"));
 
         let hit = log.next_match(0, Direction::Forwards);
 
@@ -486,7 +486,7 @@ mod tests {
         let mut log = Log::default();
         log.push(done("SELECT one"));
         log.push(done("DELETE two"));
-        log.set_search(Search::new("delete"));
+        log.set_search(Search::literal("delete"));
 
         assert_eq!(
             log.next_match(1, Direction::Forwards),
@@ -506,7 +506,7 @@ mod tests {
     #[test]
     fn a_search_over_an_empty_trail_finds_nothing() {
         let mut log = Log::default();
-        log.set_search(Search::new("delete"));
+        log.set_search(Search::literal("delete"));
 
         assert_eq!(log.next_match(0, Direction::Forwards), None);
     }

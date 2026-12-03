@@ -124,7 +124,7 @@ The bottom bar shows what the focused panel takes; `?` lists all of it.
 | `Tab` / `Shift-Tab` · `[` / `]` | Next / previous panel · previous / next tab |
 | `h` `j` `k` `l` / arrows | Move, fold and unfold |
 | `g` / `G` · `Ctrl-u` / `Ctrl-d` | First / last row · page up / down |
-| `/` · `n` / `N` | Search the panel · next / previous match |
+| `/` · `n` / `N` | Search the panel (fuzzy in Objects and the connection and theme pickers, literal elsewhere) · next / previous match |
 | `Enter` | Open a table; inspect a row or cell |
 | `m` · `v` · `y` | Cycle row / column / cell mode · select rows · copy |
 | `s` / `f` / `c` | Sort / filter / clear filter, in column mode, on fetched rows |

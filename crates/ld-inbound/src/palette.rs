@@ -225,7 +225,7 @@ mod tests {
     fn drawn_with(rows: &[CommandRow], selected: usize, term: &str) -> Buffer {
         let mut terminal =
             Terminal::new(TestBackend::new(WIDTH, HEIGHT)).expect("TestBackend always initialises");
-        let search = Search::new(term);
+        let search = Search::literal(term);
 
         terminal
             .draw(|frame| {

@@ -179,7 +179,7 @@ fn a_sidebar_too_narrow_for_the_badge_keeps_the_panels_name_alone() {
 #[test]
 fn a_border_holding_both_puts_the_badge_at_the_name_and_the_marker_at_the_corner() {
     let mut state = browsing(&["shop"], 0);
-    state.apply_search(Searched::Tables, Search::new("or"));
+    state.apply_search(Searched::Tables, Search::fuzzy("or"));
 
     // 160 columns leaves a 40-column sidebar; badge, marker, padding and
     // corners need 39.
@@ -197,7 +197,7 @@ fn a_border_holding_both_puts_the_badge_at_the_name_and_the_marker_at_the_corner
 #[test]
 fn a_border_that_cannot_hold_both_keeps_the_marker_and_drops_the_badge() {
     let mut state = browsing(&["shop"], 0);
-    state.apply_search(Searched::Tables, Search::new("or"));
+    state.apply_search(Searched::Tables, Search::fuzzy("or"));
 
     // 140 columns leaves 35, two short.
     let buffer = draw_state(140, 12, &state);
@@ -217,7 +217,7 @@ fn a_border_with_one_column_to_spare_gives_it_to_the_title_and_not_the_marker() 
     // A 21-column sidebar with `/or` leaves one spare column, which goes to the
     // title.
     let mut state = browsing(&["shop"], 0);
-    state.apply_search(Searched::Tables, Search::new("or"));
+    state.apply_search(Searched::Tables, Search::fuzzy("or"));
 
     let buffer = draw_state(84, 12, &state);
     let border = row(&buffer, 0);
@@ -231,7 +231,7 @@ fn a_border_with_one_column_to_spare_gives_it_to_the_title_and_not_the_marker() 
 #[test]
 fn the_narrowest_sidebar_gives_its_border_to_the_title_alone() {
     let mut state = browsing(&["shop"], 0);
-    state.apply_search(Searched::Tables, Search::new("or"));
+    state.apply_search(Searched::Tables, Search::fuzzy("or"));
 
     let buffer = draw_state(40, 12, &state);
     let border = row(&buffer, 0);

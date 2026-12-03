@@ -261,7 +261,7 @@ fn a_matched_cell_reads_apart_from_an_unmatched_one_on_and_off_the_selected_row(
     ));
     state.contents.cursor.go_to(1, 2);
     state.contents.scroll.follow(1, 5);
-    state.apply_search(Searched::Contents, Search::new("ali"));
+    state.apply_search(Searched::Contents, Search::literal("ali"));
 
     let buffer = draw_state(60, 12, &state);
     let area = block_area(&buffer, "Table contents");
@@ -343,7 +343,7 @@ fn a_matched_null_still_carries_the_match_colour() {
         &["id", "value", "note"],
         &[&[Value::Int(1), Value::Null, text("null")]],
     ));
-    state.apply_search(Searched::Contents, Search::new("null"));
+    state.apply_search(Searched::Contents, Search::literal("null"));
 
     let buffer = draw_state(70, 12, &state);
     // Shifted right by the bar, a one-digit gutter and the spacing.

@@ -164,7 +164,7 @@ fn l_and_right_read_the_table_under_the_cursor() {
 #[test]
 fn l_reads_a_table_under_a_search_the_way_enter_does() {
     let mut state = browsing_tables(&[("shop", &["orders", "users"])]);
-    state.apply_search(Searched::Tables, Search::new("orders"));
+    state.apply_search(Searched::Tables, Search::fuzzy("orders"));
 
     state.move_tree_cursor(1);
     let effects = press(&mut state, Key::Char('l'));
@@ -248,7 +248,7 @@ fn a_tree_transition_belongs_to_the_focused_panel_only() {
 #[test]
 fn l_and_h_are_swallowed_while_a_search_is_applied() {
     let mut state = browsing_tables(&[("shop", &["orders", "users"])]);
-    state.apply_search(Searched::Tables, Search::new("shop"));
+    state.apply_search(Searched::Tables, Search::fuzzy("shop"));
     let before = row_count(&state);
 
     press(&mut state, Key::Char('h'));
@@ -267,7 +267,7 @@ fn folding_under_a_search_does_not_disturb_the_fold_state_it_will_return_to() {
     press(&mut state, Key::Char('l'));
     assert_eq!(row_count(&state), 3, "shop starts unfolded");
 
-    state.apply_search(Searched::Tables, Search::new("shop"));
+    state.apply_search(Searched::Tables, Search::fuzzy("shop"));
     press(&mut state, Key::Char('h'));
     press(&mut state, Key::Char('l'));
     state.apply_search(Searched::Tables, None);
@@ -300,7 +300,7 @@ fn no_tables_entry_point_writes_the_fold_state_under_a_search() {
         press(&mut state, Key::Char('l'));
         assert_eq!(row_count(&state), 3, "shop starts unfolded");
 
-        state.apply_search(Searched::Tables, Search::new("shop"));
+        state.apply_search(Searched::Tables, Search::fuzzy("shop"));
 
         match action {
             Action::Key(key) => {
@@ -324,7 +324,7 @@ fn no_tables_entry_point_writes_the_fold_state_under_a_search() {
 #[test]
 fn enter_still_reads_a_table_under_a_search() {
     let mut state = browsing_tables(&[("shop", &["orders", "users"])]);
-    state.apply_search(Searched::Tables, Search::new("orders"));
+    state.apply_search(Searched::Tables, Search::fuzzy("orders"));
     assert_eq!(
         row_count(&state),
         2,

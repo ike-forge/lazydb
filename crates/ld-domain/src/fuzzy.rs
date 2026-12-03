@@ -1,6 +1,7 @@
-//! Fuzzy matching for the history picker, after fzf's v1: every term must
-//! appear in order, not necessarily together, and tighter hits rank higher.
-//! Linear in the haystack, since it runs over every entry on every keystroke.
+//! Fuzzy matching for name lists and the history picker, after fzf's v1:
+//! every term must appear in order, not necessarily together, and tighter hits
+//! rank higher. Linear in the haystack, since it runs over every entry on
+//! every keystroke.
 
 use std::ops::Range;
 

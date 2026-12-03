@@ -5,7 +5,7 @@ use crate::contents::ContentsPanel;
 use crate::model::Key;
 use crate::panel::Panel;
 use crate::posture::Posture;
-use crate::search::{Search, Sift};
+use crate::search::{Matching, Search, Sift};
 use crate::view::Binding;
 use crate::view::Liveness;
 use crate::view::Stroke;
@@ -637,8 +637,10 @@ impl CommandsPanel {
             .and_then(Slot::command)
     }
 
+    /// Literal: actions are phrases, and an unranked subsequence matches most
+    /// of them.
     pub fn open_sift(&mut self) {
-        self.sift = Some(Sift::opened(self.selected()));
+        self.sift = Some(Sift::opened(self.selected(), Matching::Literal));
     }
 
     pub fn close_sift(&mut self) {

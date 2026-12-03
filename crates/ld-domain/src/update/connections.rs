@@ -8,7 +8,7 @@ use crate::log::{Entry, Outcome, Subject as LogSubject, Trace};
 use crate::model::{Catalog, ConnId, DbError, Key};
 use crate::overlay::{Message, Overlay};
 use crate::posture::Posture;
-use crate::search::Sift;
+use crate::search::{Matching, Sift};
 use crate::state::State;
 use crate::style::Severity;
 use crate::viewport::Cursor;
@@ -100,7 +100,7 @@ pub(super) fn connections_key(state: &mut State, key: Key) -> Vec<Effect> {
         Key::PageUp => cursor.page_up(height),
         Key::Home => cursor.to_start(),
         Key::End => cursor.to_end(last),
-        Key::Char('/') => *sift = Some(Sift::opened(cursor.index())),
+        Key::Char('/') => *sift = Some(Sift::opened(cursor.index(), Matching::Fuzzy)),
         _ => {}
     }
 

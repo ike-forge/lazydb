@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn a_panel_wears_the_search_applied_to_it() {
     let mut state = browsing(&["shop"], 0);
-    state.apply_search(Searched::Tables, Search::new("ord"));
+    state.apply_search(Searched::Tables, Search::fuzzy("ord"));
 
     let buffer = draw_state(84, 24, &state);
 
@@ -18,7 +18,7 @@ fn the_marker_is_drawn_muted() {
     // Unfocused, to isolate the marker's own style from the focused border's
     // bold.
     let mut state = browsing(&["shop"], 0);
-    state.apply_search(Searched::Ddl, Search::new("ord"));
+    state.apply_search(Searched::Ddl, Search::literal("ord"));
 
     let buffer = draw_state(100, 24, &state);
     let (fg, _bg, modifier) = style_of_first(&buffer, "/ord");
@@ -38,7 +38,7 @@ fn the_marker_is_dropped_rather_than_truncated() {
     let mut state = browsing(&["shop"], 0);
     state.apply_search(
         Searched::Tables,
-        Search::new("a_very_long_search_term_indeed"),
+        Search::fuzzy("a_very_long_search_term_indeed"),
     );
 
     let buffer = draw_state(40, 24, &state);
@@ -56,7 +56,7 @@ fn the_marker_fits_flush_against_the_corner_it_is_tuned_for() {
     // At 84 columns Objects is 21 wide, leaving exactly the 4 `TITLE_PAD`
     // columns; one narrower drops the marker.
     let mut state = browsing(&["shop"], 0);
-    state.apply_search(Searched::Tables, Search::new("ord"));
+    state.apply_search(Searched::Tables, Search::fuzzy("ord"));
 
     let buffer = draw_state(84, 24, &state);
     let border = row(&buffer, top_border(&buffer, "Objects").1);
@@ -72,7 +72,7 @@ fn the_marker_fits_flush_against_the_corner_it_is_tuned_for() {
 fn an_unfocused_panel_still_wears_its_marker() {
     let mut state = browsing(&["shop"], 0);
     state.focus_on(Panel::Contents);
-    state.apply_search(Searched::Tables, Search::new("ord"));
+    state.apply_search(Searched::Tables, Search::fuzzy("ord"));
 
     let buffer = draw_state(84, 24, &state);
 

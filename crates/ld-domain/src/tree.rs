@@ -138,19 +138,46 @@ impl TablesPanel {
     /// every reload, fold and term change would invalidate.
     #[must_use]
     pub fn next_match(&self, schema: &Catalog, from: usize, direction: Direction) -> Option<usize> {
-        let search = self.search.as_ref()?;
-        let rows = self.rows(schema);
+        self.scored(schema, from, direction)
+            .next()
+            .map(|(at, _)| at)
+    }
+
+    /// The highest-scoring row; a tie goes to the first after `from`, so equal
+    /// hits land where [`Self::next_match`] would.
+    #[must_use]
+    pub fn best_match(&self, schema: &Catalog, from: usize) -> Option<usize> {
+        self.scored(schema, from, Direction::Forwards)
+            .fold(None, |best: Option<(usize, i64)>, (at, score)| match best {
+                Some((_, top)) if top >= score => best,
+                _ => Some((at, score)),
+            })
+            .map(|(at, _)| at)
+    }
+
+    /// Every matching row with its score, walking from `from` exclusive.
+    fn scored(
+        &self,
+        schema: &Catalog,
+        from: usize,
+        direction: Direction,
+    ) -> impl Iterator<Item = (usize, i64)> {
+        let search = self.search.as_ref();
+        let rows = search.map(|_| self.rows(schema)).unwrap_or_default();
         let len = rows.len();
 
         (0..len)
-            .scan(from, |at, _| {
+            .scan(from, move |at, _| {
                 *at = direction.step(*at, len);
                 Some(*at)
             })
-            .find(|at| match rows[*at] {
-                Node::Database { name, .. } => search.matches(name),
-                Node::Schema { namespace, .. } => search.matches(&namespace.name),
-                Node::Table { table, .. } => search.matches(&table.name),
+            .filter_map(move |at| {
+                let name = match rows[at] {
+                    Node::Database { name, .. } => name,
+                    Node::Schema { namespace, .. } => &namespace.name,
+                    Node::Table { table, .. } => &table.name,
+                };
+                search?.find(name).map(|hit| (at, hit.score))
             })
     }
 
@@ -601,7 +628,7 @@ mod tests {
     fn a_matching_namespace_is_forced_open_and_a_sibling_it_misses_is_dropped() {
         let schema = shop_and_logs();
         let mut panel = TablesPanel::default();
-        panel.set_search(Search::new("shop"));
+        panel.set_search(Search::fuzzy("shop"));
 
         assert_eq!(
             search_labels(&panel, &schema),
@@ -614,7 +641,7 @@ mod tests {
     fn a_namespace_kept_by_one_matching_table_shows_only_that_table() {
         let schema = shop_and_logs();
         let mut panel = TablesPanel::default();
-        panel.set_search(Search::new("users"));
+        panel.set_search(Search::fuzzy("users"));
 
         assert_eq!(
             search_labels(&panel, &schema),
@@ -627,7 +654,7 @@ mod tests {
     fn a_namespace_the_term_names_keeps_every_table_it_has() {
         let schema = shop_and_logs();
         let mut panel = TablesPanel::default();
-        panel.set_search(Search::new("shop"));
+        panel.set_search(Search::fuzzy("shop"));
 
         assert_eq!(
             search_labels(&panel, &schema),
@@ -637,10 +664,46 @@ mod tests {
     }
 
     #[test]
+    fn a_fuzzy_search_keeps_every_table_its_letters_reach() {
+        let schema = schema_of(&[(
+            "media",
+            &["video_chunks", "video_chunk_details", "videos"][..],
+        )]);
+        let mut panel = TablesPanel::default();
+
+        panel.set_search(Search::fuzzy("vidchunk"));
+
+        assert_eq!(
+            search_labels(&panel, &schema),
+            ["media", "  video_chunk_details", "  video_chunks"]
+        );
+    }
+
+    #[test]
+    fn the_best_match_beats_an_earlier_scattered_one() {
+        let schema = schema_of(&[("shop", &["o_r_d_e_r_s", "orders"][..])]);
+        let mut panel = TablesPanel::default();
+        panel.set_search(Search::fuzzy("orders"));
+
+        assert_eq!(panel.next_match(&schema, 0, Direction::Forwards), Some(1));
+        assert_eq!(panel.best_match(&schema, 0), Some(2));
+    }
+
+    #[test]
+    fn equal_matches_tie_to_the_first_after_the_origin() {
+        let schema = schema_of(&[("shop", &["orders", "orders_by_day"][..])]);
+        let mut panel = TablesPanel::default();
+        panel.set_search(Search::fuzzy("ord"));
+
+        assert_eq!(panel.best_match(&schema, 1), Some(2));
+        assert_eq!(panel.best_match(&schema, 2), Some(1), "wraps");
+    }
+
+    #[test]
     fn a_search_nothing_reaches_leaves_no_rows() {
         let schema = shop_and_logs();
         let mut panel = TablesPanel::default();
-        panel.set_search(Search::new("zzz"));
+        panel.set_search(Search::fuzzy("zzz"));
 
         assert!(panel.rows(&schema).is_empty());
     }
@@ -652,7 +715,7 @@ mod tests {
 
         assert_eq!(panel.rows(&schema).len(), 2);
 
-        panel.set_search(Search::new("order"));
+        panel.set_search(Search::fuzzy("order"));
 
         assert!(
             matches!(
@@ -669,7 +732,7 @@ mod tests {
         let mut panel = unfolded_on("logs", &schema);
         let before = panel.rows(&schema);
 
-        panel.set_search(Search::new("order"));
+        panel.set_search(Search::fuzzy("order"));
         let _ = panel.rows(&schema);
         panel.set_search(None);
 
@@ -684,7 +747,7 @@ mod tests {
     fn a_namespace_matching_by_name_is_kept_but_open_only_when_it_has_tables() {
         let schema = schema_of(&[("empty", &[][..])]);
         let mut panel = TablesPanel::default();
-        panel.set_search(Search::new("empty"));
+        panel.set_search(Search::fuzzy("empty"));
 
         assert!(matches!(
             panel.rows(&schema).as_slice(),
@@ -701,7 +764,7 @@ mod tests {
         let mut panel = TablesPanel::default();
 
         let whole = search_labels(&panel, &schema);
-        panel.set_search(Search::new("zzz"));
+        panel.set_search(Search::fuzzy("zzz"));
         panel.set_search(None);
 
         assert_eq!(search_labels(&panel, &schema), whole);
@@ -711,7 +774,7 @@ mod tests {
     fn a_namespace_holding_a_match_is_drawn_open() {
         let schema = shop_and_logs();
         let mut panel = TablesPanel::default();
-        panel.set_search(Search::new("order"));
+        panel.set_search(Search::fuzzy("order"));
 
         let labels = search_labels(&panel, &schema);
 
@@ -732,7 +795,7 @@ mod tests {
     fn the_next_match_is_the_one_after_the_cursor() {
         let schema = schema();
         let mut panel = TablesPanel::default();
-        panel.set_search(Search::new("order"));
+        panel.set_search(Search::fuzzy("order"));
 
         let first = panel
             .next_match(&schema, 0, Direction::Forwards)
@@ -748,7 +811,7 @@ mod tests {
     fn the_next_match_wraps_and_a_lone_match_returns_to_itself() {
         let schema = schema();
         let mut panel = TablesPanel::default();
-        panel.set_search(Search::new("orders_by_customer"));
+        panel.set_search(Search::fuzzy("orders_by_customer"));
 
         let only = panel
             .next_match(&schema, 0, Direction::Forwards)
@@ -768,7 +831,7 @@ mod tests {
 
         assert_eq!(panel.next_match(&schema, 0, Direction::Forwards), None);
 
-        panel.set_search(Search::new("zzz"));
+        panel.set_search(Search::fuzzy("zzz"));
         assert_eq!(panel.next_match(&schema, 0, Direction::Forwards), None);
     }
 
@@ -778,7 +841,7 @@ mod tests {
         let mut panel = TablesPanel::default();
         let folded = search_labels(&panel, &schema);
 
-        panel.set_search(Search::new("orders"));
+        panel.set_search(Search::fuzzy("orders"));
         panel.set_search(None);
 
         assert_eq!(

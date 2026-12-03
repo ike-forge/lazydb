@@ -519,7 +519,7 @@ fn y_on_an_empty_panel_yanks_nothing() {
 #[test]
 fn y_yanks_nothing_when_the_search_kept_no_row() {
     let mut state = browsing_tables(&[("shop", &["orders"])]);
-    state.apply_search(Searched::Tables, Search::new("zzz"));
+    state.apply_search(Searched::Tables, Search::fuzzy("zzz"));
 
     assert!(
         press(&mut state, Key::Char('y')).is_empty(),

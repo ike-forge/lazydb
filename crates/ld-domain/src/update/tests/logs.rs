@@ -40,7 +40,7 @@ fn the_trail_is_searchable() {
 #[test]
 fn n_walks_the_trails_matches_and_wraps() {
     let mut state = trail_of(&["SELECT one", "DELETE two", "DELETE three"]);
-    state.apply_search(Searched::Queries, Search::new("DELETE"));
+    state.apply_search(Searched::Queries, Search::literal("DELETE"));
 
     press(&mut state, Key::Char('n'));
     assert_eq!(state.log.cursor.index(), 1);

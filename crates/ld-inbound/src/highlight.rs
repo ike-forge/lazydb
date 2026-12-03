@@ -70,7 +70,7 @@ mod tests {
 
     #[test]
     fn a_match_is_split_out_and_keeps_the_base_style() {
-        let search = Search::new("der").expect("non-empty");
+        let search = Search::literal("der").expect("non-empty");
         let base = Style::default().add_modifier(Modifier::DIM);
         let theme = Theme::default();
 
@@ -98,7 +98,7 @@ mod tests {
 
     #[test]
     fn a_match_at_both_ends_leaves_no_empty_span() {
-        let search = Search::new("o").expect("non-empty");
+        let search = Search::literal("o").expect("non-empty");
 
         let spans = spans("oro", Some(&search), Style::default(), Theme::default());
 

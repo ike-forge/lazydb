@@ -341,7 +341,7 @@ mod tests {
     #[test]
     fn the_next_match_is_the_next_cell_row_major() {
         let mut panel = loaded_panel();
-        panel.set_search(Search::new("ali"));
+        panel.set_search(Search::literal("ali"));
 
         assert_eq!(
             panel.next_match((0, 0), Direction::Forwards),
@@ -353,7 +353,7 @@ mod tests {
     #[test]
     fn the_next_match_wraps_past_the_last_row() {
         let mut panel = loaded_panel();
-        panel.set_search(Search::new("ali"));
+        panel.set_search(Search::literal("ali"));
         let last = panel
             .next_match((0, 0), Direction::Backwards)
             .expect("a match");
@@ -375,7 +375,7 @@ mod tests {
     #[test]
     fn a_search_matching_nothing_is_none() {
         let mut panel = loaded_panel();
-        panel.set_search(Search::new("zzz"));
+        panel.set_search(Search::literal("zzz"));
 
         assert_eq!(panel.next_match((0, 0), Direction::Forwards), None);
     }
@@ -383,7 +383,7 @@ mod tests {
     #[test]
     fn an_empty_panel_has_no_match_to_reach() {
         let mut panel = ContentsPanel::default();
-        panel.set_search(Search::new("ali"));
+        panel.set_search(Search::literal("ali"));
 
         assert_eq!(panel.next_match((0, 0), Direction::Forwards), None);
     }
@@ -391,7 +391,7 @@ mod tests {
     #[test]
     fn a_loading_panel_has_no_page_to_search() {
         let (mut panel, _) = loading();
-        panel.set_search(Search::new("ali"));
+        panel.set_search(Search::literal("ali"));
 
         assert_eq!(panel.next_match((0, 0), Direction::Forwards), None);
     }
@@ -400,7 +400,7 @@ mod tests {
     fn a_failed_panel_has_no_page_to_search() {
         let (mut panel, query) = loading();
         panel.failed(query, &rejection());
-        panel.set_search(Search::new("ali"));
+        panel.set_search(Search::literal("ali"));
 
         assert_eq!(panel.next_match((0, 0), Direction::Forwards), None);
     }
@@ -409,7 +409,7 @@ mod tests {
     fn a_page_with_no_rows_has_no_match_to_reach() {
         let (mut panel, query) = loading();
         panel.page_ready(query, page(0), MaxColumnWidth::default(), QueryId::next);
-        panel.set_search(Search::new("ali"));
+        panel.set_search(Search::literal("ali"));
 
         assert_eq!(panel.next_match((0, 0), Direction::Forwards), None);
     }
@@ -427,7 +427,7 @@ mod tests {
             MaxColumnWidth::default(),
             QueryId::next,
         );
-        panel.set_search(Search::new("ali"));
+        panel.set_search(Search::literal("ali"));
 
         assert_eq!(panel.next_match((0, 0), Direction::Forwards), None);
     }

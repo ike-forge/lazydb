@@ -211,7 +211,7 @@ fn marked_grid() -> State {
         &[&[Value::Int(1), text("ada")], &[Value::Int(2), text("bob")]],
     ));
     state.contents.cycle_sort(1);
-    state.contents.set_filter(0, Search::new("1"));
+    state.contents.set_filter(0, Search::literal("1"));
     state
 }
 

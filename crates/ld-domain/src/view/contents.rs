@@ -1036,7 +1036,7 @@ mod tests {
             other => panic!("expected a grid, got {other:?}"),
         };
 
-        state.apply_search(Searched::Contents, Search::new("ali"));
+        state.apply_search(Searched::Contents, Search::literal("ali"));
 
         let PanelBody::Grid { rows, .. } = contents_body(&state) else {
             panic!("a search must not turn the grid into a notice");
@@ -1063,7 +1063,7 @@ mod tests {
     fn a_matched_null_is_still_a_null() {
         let mut state = showing(page_of(&["id", "email"], &[&[Value::Int(1), Value::Null]]));
 
-        state.apply_search(Searched::Contents, Search::new("null"));
+        state.apply_search(Searched::Contents, Search::literal("null"));
 
         let PanelBody::Grid { rows, .. } = contents_body(&state) else {
             panic!("expected a grid");
@@ -1423,7 +1423,7 @@ mod tests {
                 &[Value::Text("b".to_owned())],
             ],
         ));
-        state.contents.set_filter(0, Search::new("a"));
+        state.contents.set_filter(0, Search::literal("a"));
 
         assert_eq!(footer_of(&state).expect("a footer").rows, "2 rows");
     }

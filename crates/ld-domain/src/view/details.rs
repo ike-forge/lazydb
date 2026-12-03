@@ -1237,7 +1237,7 @@ mod tests {
 
     fn searched_ddl(term: &str) -> State {
         let mut state = browsing(order_line());
-        state.apply_search(Searched::Ddl, Search::new(term));
+        state.apply_search(Searched::Ddl, Search::literal(term));
         state
     }
 
@@ -1267,7 +1267,7 @@ mod tests {
 
     #[test]
     fn a_row_matches_on_its_name_its_type_or_its_value() {
-        let term = |text: &str| Search::new(text).expect("non-empty");
+        let term = |text: &str| Search::literal(text).expect("non-empty");
         let column = DetailRow::KeyColumn {
             name: "order_id".to_owned(),
             data_type: "bigint".to_owned(),

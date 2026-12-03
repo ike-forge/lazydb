@@ -128,7 +128,7 @@ fn a_match_is_painted_where_it_sits() {
         posture: Posture::ReadOnly,
         schema: SchemaState::Loaded(tabled_schema(&[("shop", &["orders", "users"])])),
     });
-    state.apply_search(Searched::Tables, Search::new("der"));
+    state.apply_search(Searched::Tables, Search::fuzzy("der"));
 
     let buffer = draw_state(40, 12, &state);
     assert_eq!(
@@ -156,6 +156,39 @@ fn a_match_is_painted_where_it_sits() {
 }
 
 #[test]
+fn a_fuzzy_match_paints_only_the_letters_it_matched() {
+    let mut state = State::default();
+    state.connection = ConnectionState::Connected(Connection {
+        id: ConnId::next(),
+        name: ld_domain::config::ConnectionName::try_new("local").expect("a valid name"),
+        posture: Posture::ReadOnly,
+        schema: SchemaState::Loaded(tabled_schema(&[("shop", &["orders"])])),
+    });
+    state.apply_search(Searched::Tables, Search::fuzzy("ods"));
+
+    let buffer = draw_state(40, 12, &state);
+    assert_eq!(
+        row(&buffer, 2),
+        "│ └─ \u{f0ce} orders  ││                      │"
+    );
+
+    let table = Theme::default()
+        .style(Token::Table)
+        .fg
+        .expect("a table spends a colour");
+    let matched = Theme::default()
+        .style(Token::Match)
+        .fg
+        .expect("a match spends a colour");
+    let fg = |x: u16| buffer.cell((x, 2)).expect("inside the panel").fg;
+
+    // "orders" from column 7: "o", "d" and "s" matched.
+    let painted: Vec<bool> = (7..13).map(|x| fg(x) == matched).collect();
+    assert_eq!(painted, [true, false, true, false, false, true]);
+    assert_eq!(fg(8), table, "a skipped letter keeps the table colour");
+}
+
+#[test]
 fn a_search_drops_the_tables_it_does_not_reach() {
     let mut state = State::default();
     state.connection = ConnectionState::Connected(Connection {
@@ -164,7 +197,7 @@ fn a_search_drops_the_tables_it_does_not_reach() {
         posture: Posture::ReadOnly,
         schema: SchemaState::Loaded(tabled_schema(&[("shop", &["orders", "users"])])),
     });
-    state.apply_search(Searched::Tables, Search::new("orders"));
+    state.apply_search(Searched::Tables, Search::fuzzy("orders"));
 
     let buffer = draw_state(40, 12, &state);
 
