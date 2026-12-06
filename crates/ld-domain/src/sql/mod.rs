@@ -6,6 +6,7 @@ mod complete;
 mod format;
 mod keywords;
 mod lex;
+mod next;
 mod resolve;
 mod statements;
 mod templates;

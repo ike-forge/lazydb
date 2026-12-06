@@ -3,6 +3,7 @@
 
 use super::keywords;
 use super::lex::{Kind, Piece, pieces};
+use super::next;
 use super::resolve::{Context, Expect, Name, context_at};
 use super::templates::{self, Template};
 use crate::editor::Editor;
@@ -180,6 +181,7 @@ pub fn suggest(
         slot,
         past_table,
         word_start,
+        next: next::next(engine, &scanned, word_start),
     };
 
     let names = if word.is_empty() && slot != Slot::Closed {
@@ -225,6 +227,8 @@ struct At {
     /// Right after a table and its alias, where a join can follow.
     past_table: bool,
     word_start: usize,
+    /// The keywords the clause leads to, most likely first.
+    next: &'static [&'static str],
 }
 
 /// Read off the piece before the word: the resolver keeps expecting a table
@@ -276,10 +280,10 @@ fn grammar(
         // `WHERE id = shop.` is a value, not a table.
         (Some(qualifier), Expect::Keyword | Expect::Table) => tables_of(schema, qualifier, prefix),
         (Some(_), _) => Vec::new(),
-        (None, Expect::Column) => columns(engine, schema, context, namespace, prefix),
+        (None, Expect::Column) => columns(engine, schema, at, namespace, prefix),
         (None, Expect::Table) => joined(schema, at, namespace, prefix)
             .into_iter()
-            .chain(names_first(engine, schema, context, namespace, prefix))
+            .chain(names_first(engine, schema, at, namespace, prefix))
             .take(MOST)
             .collect(),
         (None, Expect::Schema) => schemas(schema, prefix),
@@ -287,18 +291,21 @@ fn grammar(
         (None, Expect::Property) => properties(engine, prefix),
         // Keywords only: `LIMIT` and `ALLOW` follow a value, and `GRANT SEL`
         // types a permission.
-        (None, Expect::Alias) if at.past_table => joins(schema, context, namespace)
-            .into_iter()
-            .flat_map(|join| join_clauses(&join, prefix))
-            .chain(keywords(engine, prefix))
-            .take(MOST)
-            .collect(),
+        (None, Expect::Alias) if at.past_table => ahead(
+            joins(schema, context, namespace)
+                .iter()
+                .flat_map(|join| join_clauses(join, prefix)),
+            keywords(engine, prefix, at.next),
+        ),
         (None, Expect::Alias | Expect::Value | Expect::Nothing) => {
-            keywords(engine, prefix).take(MOST).collect()
+            keywords(engine, prefix, at.next)
+                .into_iter()
+                .take(MOST)
+                .collect()
         }
         (None, Expect::Keyword) => {
             let start = at_statement_start(scanned, at.word_start);
-            unqualified(engine, schema, namespace, prefix, start)
+            unqualified(engine, schema, namespace, prefix, start, at.next)
         }
     }
 }
@@ -311,6 +318,7 @@ fn unqualified(
     namespace: Option<&str>,
     prefix: &str,
     at_start: bool,
+    next: &[&'static str],
 ) -> Vec<Candidate> {
     let templates = if at_start {
         templates(engine, prefix)
@@ -323,7 +331,7 @@ fn unqualified(
         .into_iter()
         .flat_map(|namespace| tables_of(schema, namespace, prefix));
 
-    ahead(keywords(engine, prefix), templates)
+    ahead(keywords(engine, prefix, next).into_iter(), templates)
         .into_iter()
         .chain(schemas)
         .chain(tables)
@@ -386,14 +394,14 @@ fn tables_of(schema: Option<&Catalog>, namespace: &str, prefix: &str) -> Vec<Can
 fn names_first(
     engine: Engine,
     schema: Option<&Catalog>,
-    context: &Context,
+    at: &At,
     namespace: Option<&str>,
     prefix: &str,
 ) -> Vec<Candidate> {
-    tables_anywhere(schema, context, namespace, prefix)
+    tables_anywhere(schema, &at.context, namespace, prefix)
         .into_iter()
         .chain(schemas(schema, prefix))
-        .chain(keywords(engine, prefix))
+        .chain(keywords(engine, prefix, at.next))
         .take(MOST)
         .collect()
 }
@@ -593,12 +601,36 @@ fn relation(table: &Name) -> Option<RelationRef> {
 }
 
 /// Every position offers them: `SELECT id, fr` is how `FROM` gets typed.
-fn keywords(engine: Engine, prefix: &str) -> impl Iterator<Item = Candidate> + '_ {
-    keywords::of(engine)
-        .keywords
+fn keywords(engine: Engine, prefix: &str, next: &[&'static str]) -> Vec<Candidate> {
+    ranked(engine, keywords::of(engine).keywords, prefix, next)
+}
+
+/// What the clause leads to, then the words queries use most, then the rest
+/// alphabetically: `a` after a condition is `AND`, not `ABORT`. `next` is
+/// already the position's, so it is not checked against `words`.
+fn ranked(
+    engine: Engine,
+    words: &'static [&'static str],
+    prefix: &str,
+    next: &[&'static str],
+) -> Vec<Candidate> {
+    let common = keywords::of(engine)
+        .common
         .iter()
-        .filter(move |keyword| matches(keyword, prefix))
-        .map(|keyword| Candidate::keyword(keyword))
+        .filter(|word| words.binary_search(word).is_ok());
+    let mut seen: Vec<&str> = Vec::new();
+
+    next.iter()
+        .chain(common)
+        .chain(words)
+        .filter(|word| matches(word, prefix))
+        .filter(|word| {
+            let fresh = !seen.contains(word);
+            seen.push(word);
+            fresh
+        })
+        .map(|word| Candidate::keyword(word))
+        .collect()
 }
 
 /// `se| * FROM t` must not gain a second space.
@@ -623,14 +655,17 @@ fn schemas(schema: Option<&Catalog>, prefix: &str) -> Vec<Candidate> {
 }
 
 /// Columns lead wherever the position takes one; the grammar behind them is
-/// the column words, so `SELECT up` no longer offers `UPDATE`.
+/// the column words, so `SELECT up` no longer offers `UPDATE`. Right after a
+/// column, where only an alias could be another name, the clause's next words
+/// lead instead.
 fn columns(
     engine: Engine,
     schema: Option<&Catalog>,
-    context: &Context,
+    at: &At,
     namespace: Option<&str>,
     prefix: &str,
 ) -> Vec<Candidate> {
+    let context = &at.context;
     let columns = match context.tables.as_slice() {
         // A standing but empty `FROM` (`SELECT <> FROM <>`) is not missing;
         // writing one would give two.
@@ -638,15 +673,13 @@ fn columns(
         tables => scoped_columns(schema, tables, namespace, prefix),
     };
 
-    ahead(columns.into_iter(), column_words(engine, prefix).collect())
-}
+    let words = ranked(engine, keywords::of(engine).column_words, prefix, at.next);
 
-fn column_words(engine: Engine, prefix: &str) -> impl Iterator<Item = Candidate> + '_ {
-    keywords::of(engine)
-        .column_words
-        .iter()
-        .filter(move |keyword| matches(keyword, prefix))
-        .map(|keyword| Candidate::keyword(keyword))
+    if at.slot == Slot::Closed {
+        ahead(words.into_iter(), columns)
+    } else {
+        ahead(columns.into_iter(), words)
+    }
 }
 
 /// Physical layout order, as vision.md §2 reads it.
@@ -1830,6 +1863,60 @@ mod tests {
             ),
             ["email", "verified"]
         );
+    }
+
+    fn asked(text: &str) -> Vec<String> {
+        texts(offers_at(text, "", Trigger::Asked))
+    }
+
+    #[test]
+    fn asked_after_a_condition_the_clause_leads() {
+        assert_eq!(
+            asked("SELECT * FROM shop.orders WHERE id = 1 ")[..5],
+            ["AND", "OR", "GROUP BY", "ORDER BY", "LIMIT"]
+        );
+    }
+
+    #[test]
+    fn a_prefix_reaches_the_common_word_before_the_alphabet() {
+        let offered = offers("SELECT * FROM shop.orders WHERE id = 1 a", Some("shop"));
+
+        assert_eq!(offered.first().map(String::as_str), Some("AND"));
+        let and = offered.iter().position(|word| word == "AND");
+        let analyze = offered.iter().position(|word| word == "ANALYZE");
+        assert!(analyze.is_none_or(|analyze| and < Some(analyze)));
+    }
+
+    #[test]
+    fn right_after_a_column_the_next_clause_comes_before_columns() {
+        assert_eq!(
+            offers("SELECT id f", Some("shop"))
+                .first()
+                .map(String::as_str),
+            Some("FROM")
+        );
+        assert_eq!(
+            asked("SELECT * FROM shop.orders WHERE id ")
+                .first()
+                .map(String::as_str),
+            Some("IS NULL")
+        );
+    }
+
+    #[test]
+    fn asked_past_a_table_offers_the_clauses_beside_the_joins() {
+        let offered = linked_offers("SELECT * FROM shop.orders o ", "", Trigger::Asked);
+
+        assert!(
+            offered
+                .contains(&"JOIN shop.customers ON customers.email = o.customer_email".to_owned())
+        );
+        assert!(offered.contains(&"WHERE".to_owned()));
+    }
+
+    #[test]
+    fn asked_on_an_empty_buffer_offers_statements() {
+        assert_eq!(asked("").first().map(String::as_str), Some("SELECT"));
     }
 
     fn labels(text: &str, namespace: Option<&str>) -> Vec<String> {
