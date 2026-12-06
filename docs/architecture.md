@@ -158,7 +158,8 @@ renderer crops it with the selected node in view.
 `a` over a plan asks again with `ANALYZE`, which runs the statement. The
 posture answers first: a write on a read-only connection is refused and
 never asked about. Otherwise a modal asks every time, read or write, and an
-analyzed write is not rolled back. Actual rows and time are summed over
+analyzed write is not rolled back. `r` on an analyzed plan goes through the
+same posture check and modal. Actual rows and time are summed over
 loops; once analyzed, a node's share is of time rather than cost.
 
 The graph counts its own frames from when it opened or a new plan landed

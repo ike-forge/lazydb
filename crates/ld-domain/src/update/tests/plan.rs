@@ -460,3 +460,34 @@ fn a_plain_explain_does_not_run_a_timer() {
     );
     assert!(state.contents.running().is_none());
 }
+
+#[test]
+fn r_on_an_analyzed_plan_asks_before_running_it_again() {
+    let mut state = analyzing();
+    answer_plan(&mut state, JOIN_PLAN);
+
+    let effects = press(&mut state, Key::Char('r'));
+
+    assert!(effects.is_empty(), "{effects:?}");
+    assert!(matches!(&state.overlay, Some(Overlay::Analyze(prompt)) if !prompt.writes));
+
+    let effects = press(&mut state, Key::Char('y'));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::ExecutePaged { stmt, .. } if stmt.sql.starts_with("EXPLAIN (ANALYZE")
+    )));
+}
+
+#[test]
+fn r_on_an_estimated_plan_reruns_without_asking() {
+    let mut state = planned();
+
+    let effects = press(&mut state, Key::Char('r'));
+
+    assert!(state.overlay.is_none());
+    assert!(
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::ExecutePaged { .. }))
+    );
+}

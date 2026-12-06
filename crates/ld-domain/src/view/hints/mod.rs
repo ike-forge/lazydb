@@ -395,7 +395,7 @@ fn live(state: &State, binding: &Binding) -> bool {
             Panel::Objects => crate::update::schema_refresh(state).is_some(),
             Panel::Contents => matches!(
                 crate::update::rerun_of(state),
-                crate::update::Rerun::Read { .. }
+                crate::update::Rerun::Read { .. } | crate::update::Rerun::Analyze(_)
             ),
             Panel::Structure | Panel::Queries => false,
         },

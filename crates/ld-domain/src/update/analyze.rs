@@ -22,7 +22,11 @@ pub(super) fn open_analyze(state: &mut State) {
     else {
         return;
     };
-    let sql = sql.clone();
+    ask(state, sql.clone());
+}
+
+/// `a` on a plan, and `r` on an analyzed one.
+pub(super) fn ask(state: &mut State, sql: String) {
     let Some(stmt) = explaining(state.engine(), &sql, Analysis::Analyzed) else {
         return;
     };

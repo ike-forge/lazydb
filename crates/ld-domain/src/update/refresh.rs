@@ -53,6 +53,8 @@ pub(crate) enum Rerun {
     },
     /// A re-read discards staged edits.
     Edited,
+    /// Runs the statement for real, so it asks first, as `a` does.
+    Analyze(String),
     /// Run again only from the buffer, where it was typed.
     Write,
     Nothing,
@@ -67,6 +69,9 @@ pub(crate) fn rerun_of(state: &State) -> Rerun {
     };
     if uncommitted(state).0 > 0 {
         return Rerun::Edited;
+    }
+    if let Subject::Plan(sql, crate::plan::Analysis::Analyzed) = subject {
+        return Rerun::Analyze(sql);
     }
 
     // The catalog may have changed the key `browse` orders by since the last
@@ -84,6 +89,10 @@ pub(crate) fn rerun_of(state: &State) -> Rerun {
 fn rerun(state: &mut State) -> Vec<Effect> {
     match rerun_of(state) {
         Rerun::Read { subject, stmt } => submit_into_contents(state, subject, stmt),
+        Rerun::Analyze(sql) => {
+            super::analyze::ask(state, sql);
+            Vec::new()
+        }
         Rerun::Edited => {
             state.notify(
                 Severity::Warning,
