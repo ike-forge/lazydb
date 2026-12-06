@@ -531,7 +531,7 @@ fn completion(completion: &Completion) -> CompletionView {
                 text: candidate.label.clone(),
                 token: match candidate.kind {
                     CandidateKind::Schema => Token::Schema,
-                    CandidateKind::Table => Token::Table,
+                    CandidateKind::Table | CandidateKind::Join => Token::Table,
                     // A shape is grammar with holes; a `WITH` option is a name
                     // the schema holds.
                     CandidateKind::Keyword | CandidateKind::Template => Token::Keyword,

@@ -31,6 +31,16 @@ pub enum Statement {
 pub struct Name {
     pub namespace: Option<String>,
     pub table: String,
+    /// What the statement calls it: `o` in `FROM shop.orders o`.
+    pub alias: Option<String>,
+}
+
+impl Name {
+    /// How a column of this table is qualified where several are in scope.
+    #[must_use]
+    pub fn qualifier(&self) -> &str {
+        self.alias.as_deref().unwrap_or(&self.table)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -262,6 +272,8 @@ impl Machine {
     fn keyword(&mut self, word: &str) {
         self.after = if matches!(word, "PRIMARY" | "FOREIGN") {
             After::KeyWord
+        } else if word == "AS" && self.after == After::Table {
+            After::Table
         } else {
             After::Other
         };
@@ -401,11 +413,13 @@ impl Machine {
                 self.record(Name {
                     namespace: None,
                     table: name,
+                    alias: None,
                 });
                 Some(Role::Schema)
             }
             Expect::Table if after == After::Table && !self.dot_before => {
                 self.pending_namespace = None;
+                self.alias(name);
                 Some(Role::Alias)
             }
             Expect::Table => {
@@ -419,12 +433,14 @@ impl Machine {
                     self.record(Name {
                         namespace: Some(namespace),
                         table: name,
+                        alias: None,
                     });
                 } else {
                     self.pending_namespace = Some((self.roles.len(), name.clone()));
                     self.record(Name {
                         namespace: None,
                         table: name,
+                        alias: None,
                     });
                 }
                 Some(Role::Table)
@@ -441,6 +457,9 @@ impl Machine {
             }
             Expect::Property => Some(Role::Property),
             Expect::Alias => {
+                if after == After::Table {
+                    self.alias(name);
+                }
                 self.expect = self.base;
                 Some(Role::Alias)
             }
@@ -461,6 +480,12 @@ impl Machine {
         match current.last_mut() {
             Some(last) if name.namespace.is_some() && last.namespace.is_none() => *last = name,
             _ => current.push(name),
+        }
+    }
+
+    fn alias(&mut self, alias: String) {
+        if let Some(table) = self.tables.last_mut().and_then(|tables| tables.last_mut()) {
+            table.alias = Some(alias);
         }
     }
 
@@ -552,7 +577,8 @@ mod tests {
             resolve(Engine::Postgres, &scanned).tables_at(scanned.len() - 1),
             &[Name {
                 namespace: None,
-                table: "orders".to_owned()
+                table: "orders".to_owned(),
+                alias: None
             }]
         );
     }
@@ -566,7 +592,8 @@ mod tests {
             analysis.tables_at(2),
             &[Name {
                 namespace: Some("shop".to_owned()),
-                table: "orders".to_owned()
+                table: "orders".to_owned(),
+                alias: None
             }]
         );
     }
@@ -579,7 +606,8 @@ mod tests {
             resolve(Engine::Postgres, &scanned).tables_at(scanned.len() - 1),
             &[Name {
                 namespace: Some("shop".to_owned()),
-                table: "Orders".to_owned()
+                table: "Orders".to_owned(),
+                alias: None
             }]
         );
     }
@@ -597,7 +625,8 @@ mod tests {
             qualified("SELECT * FROM shop.orders"),
             vec![Name {
                 namespace: Some("shop".to_owned()),
-                table: "orders".to_owned()
+                table: "orders".to_owned(),
+                alias: None
             }],
             "no space around the dot"
         );
@@ -606,7 +635,8 @@ mod tests {
             qualified("SELECT * FROM shop . orders"),
             vec![Name {
                 namespace: Some("shop".to_owned()),
-                table: "orders".to_owned()
+                table: "orders".to_owned(),
+                alias: None
             }],
             "SQL allows space around the dot"
         );
@@ -615,7 +645,8 @@ mod tests {
             qualified("SELECT * FROM shop AS x"),
             vec![Name {
                 namespace: None,
-                table: "shop".to_owned()
+                table: "shop".to_owned(),
+                alias: Some("x".to_owned())
             }],
             "AS introduces an alias, not a second table"
         );
@@ -631,7 +662,8 @@ mod tests {
             qualified("SELECT * FROM shop orders"),
             vec![Name {
                 namespace: None,
-                table: "shop".to_owned()
+                table: "shop".to_owned(),
+                alias: Some("orders".to_owned())
             }],
             "two bare names in a row are a table and its alias, not one name"
         );
@@ -645,7 +677,8 @@ mod tests {
             resolve(Engine::Postgres, &scanned).tables_at(scanned.len() - 1),
             &[Name {
                 namespace: Some("shop".to_owned()),
-                table: "orders".to_owned()
+                table: "orders".to_owned(),
+                alias: None
             }]
         );
     }
@@ -799,14 +832,16 @@ mod tests {
             analysis.tables_at(0),
             &[Name {
                 namespace: None,
-                table: "a".to_owned()
+                table: "a".to_owned(),
+                alias: None
             }]
         );
         assert_eq!(
             analysis.tables_at(last),
             &[Name {
                 namespace: None,
-                table: "b".to_owned()
+                table: "b".to_owned(),
+                alias: None
             }]
         );
     }
@@ -1036,7 +1071,8 @@ mod tests {
             at.tables,
             vec![Name {
                 namespace: Some("shop".to_owned()),
-                table: "orders".to_owned()
+                table: "orders".to_owned(),
+                alias: None
             }]
         );
     }
@@ -1141,6 +1177,21 @@ mod tests {
                 ("cid".to_owned(), Some(Role::Column)),
             ]
         );
+    }
+
+    #[test]
+    fn a_table_keeps_the_alias_it_is_given_with_or_without_as() {
+        let scanned = pieces(
+            Engine::Postgres,
+            "SELECT 1 FROM shop.orders o JOIN shop.customer AS c ON c.id = o.cid JOIN t",
+        );
+        let aliases: Vec<Option<String>> = resolve(Engine::Postgres, &scanned)
+            .tables_at(scanned.len() - 1)
+            .iter()
+            .map(|table| table.alias.clone())
+            .collect();
+
+        assert_eq!(aliases, [Some("o".to_owned()), Some("c".to_owned()), None]);
     }
 
     #[test]
