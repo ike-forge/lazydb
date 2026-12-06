@@ -627,12 +627,12 @@ pub enum PanelBody {
         columns_ranges: Ranges,
         flash: bool,
     },
-    /// A plan drawn left to right. No offsets: the renderer keeps `selected`
-    /// in view.
+    /// A plan drawn left to right, whole: the renderer crops it at `pan`.
     Graph {
         lines: Vec<Vec<Segment>>,
-        /// `None` where a filter hid the cursor's node.
-        selected: Option<crate::plan::Placed>,
+        /// In [`crate::plan::Plan::flat`] order, to click by.
+        boxes: Vec<crate::plan::Placed>,
+        pan: crate::plan::Pan,
         veil: Option<crate::plan::Veil>,
     },
     /// Read-only text walked by a point cursor. `lines` start at `offset`

@@ -59,8 +59,9 @@ use export::{cancel_pending_export, export_progress, finish_export};
 use insert::open_insert_commit;
 use keys::{Decision, edit_line, escape, handle_key, open_filter, overlay_key};
 use motion::{
-    Motion, Side, clamp_lists, cursor_indices, follow_grid_columns, follow_moved_cursors, measured,
-    panel_scroll, row_count, scroll, scroll_len, step_column,
+    Motion, Side, clamp_lists, cursor_indices, follow_graph, follow_grid_columns,
+    follow_moved_cursors, graph_node, graph_room, measured, panel_scroll, row_count, scroll,
+    scroll_len, step_column,
 };
 use navigation::{Step, focus_by_number, go_left, go_right, show_tab, walk_landing, walk_tab};
 use pointer::handle_pointer;
@@ -297,6 +298,8 @@ pub fn update(state: &mut State, msg: Msg) -> Vec<Effect> {
     let cursors = cursor_indices(state);
     let scrolls = (state.tables.scroll, state.contents.scroll);
     let column_scroll = state.contents.column_scroll;
+    let node = graph_node(state);
+    let pan = state.contents.pan;
 
     let effects = apply(state, msg);
 
@@ -316,11 +319,13 @@ pub fn update(state: &mut State, msg: Msg) -> Vec<Effect> {
         .clamp_to(state.contents.column_count());
     follow_moved_cursors(state, cursors);
     follow_grid_columns(state);
+    follow_graph(state, node);
 
     // `Msg::Measured` marks nothing dirty by itself, so a clamp it provoked
     // would otherwise not be drawn until the next unrelated keypress.
     if (state.tables.scroll, state.contents.scroll) != scrolls
         || state.contents.column_scroll != column_scroll
+        || state.contents.pan != pan
     {
         state.mark_dirty();
     }

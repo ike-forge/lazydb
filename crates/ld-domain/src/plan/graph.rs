@@ -95,19 +95,39 @@ impl Veil {
     }
 }
 
-impl Graph {
-    /// `selected` is a [`Plan::flat`] index; out of range selects nothing.
+/// Where every box goes, without drawing them: enough to scroll and click by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Layout {
+    /// In [`Plan::flat`] order.
+    pub boxes: Vec<Placed>,
+    pub width: usize,
+    pub height: usize,
+}
+
+impl Layout {
     #[must_use]
-    pub fn draw(plan: &Plan, selected: usize, clock: Clock) -> Self {
+    pub fn of(plan: &Plan) -> Self {
         let flat = plan.flat();
         let texts: Vec<Texts> = flat
             .iter()
             .map(|entry| Texts::of(plan, entry.node))
             .collect();
+        Measured::of(plan, &texts).layout
+    }
+}
 
+struct Measured {
+    layout: Layout,
+    /// Each level's left edge.
+    lefts: Vec<usize>,
+}
+
+impl Measured {
+    fn of(plan: &Plan, texts: &[Texts]) -> Self {
+        let flat = plan.flat();
         let depth = flat.iter().map(|entry| entry.depth).max().unwrap_or(0) + 1;
         let mut columns = vec![0; depth];
-        for (entry, text) in flat.iter().zip(&texts) {
+        for (entry, text) in flat.iter().zip(texts) {
             columns[entry.depth] = columns[entry.depth].max(text.width());
         }
         let lefts: Vec<usize> = columns
@@ -121,7 +141,7 @@ impl Graph {
 
         let mut tops = Vec::with_capacity(flat.len());
         let bottom = place(&plan.root, 0, &mut tops);
-        let boxes: Vec<Placed> = flat
+        let boxes = flat
             .iter()
             .zip(&tops)
             .map(|(entry, &y)| Placed {
@@ -131,8 +151,74 @@ impl Graph {
             })
             .collect();
 
-        let width = lefts.last().copied().unwrap_or(0) + columns.last().copied().unwrap_or(0);
-        let mut canvas = vec![vec![(' ', None); width]; bottom.saturating_sub(1)];
+        Self {
+            layout: Layout {
+                boxes,
+                width: lefts.last().copied().unwrap_or(0) + columns.last().copied().unwrap_or(0),
+                // The last leaf's gap below it is not drawn.
+                height: bottom.saturating_sub(1),
+            },
+            lefts,
+        }
+    }
+}
+
+/// The canvas cell drawn at the panel's top-left corner.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Pan {
+    pub left: usize,
+    pub top: usize,
+}
+
+/// How much of the canvas the panel shows, in cells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Room {
+    pub width: usize,
+    pub height: usize,
+}
+
+impl Pan {
+    pub const ORIGIN: Self = Self { left: 0, top: 0 };
+
+    /// The fewest steps that bring `placed` fully in, or its near edge where
+    /// it is larger than the room.
+    pub fn follow(&mut self, placed: Placed, room: Room) {
+        let along = |offset: usize, start: usize, length: usize, room: usize| {
+            offset.max((start + length).saturating_sub(room)).min(start)
+        };
+        self.left = along(self.left, placed.x, placed.width, room.width);
+        self.top = along(self.top, placed.y, BOX_H, room.height);
+    }
+
+    /// A panel that grew would otherwise show blank past the canvas.
+    pub fn clamp_to(&mut self, layout: &Layout, room: Room) {
+        self.left = self.left.min(layout.width.saturating_sub(room.width));
+        self.top = self.top.min(layout.height.saturating_sub(room.height));
+    }
+
+    pub fn shift(&mut self, columns: isize, rows: isize, layout: &Layout, room: Room) {
+        self.left = self.left.saturating_add_signed(columns);
+        self.top = self.top.saturating_add_signed(rows);
+        self.clamp_to(layout, room);
+    }
+}
+
+impl Graph {
+    /// `selected` is a [`Plan::flat`] index; out of range selects nothing.
+    #[must_use]
+    pub fn draw(plan: &Plan, selected: usize, clock: Clock) -> Self {
+        let flat = plan.flat();
+        let texts: Vec<Texts> = flat
+            .iter()
+            .map(|entry| Texts::of(plan, entry.node))
+            .collect();
+        let Measured { layout, lefts } = Measured::of(plan, &texts);
+        let Layout {
+            boxes,
+            width,
+            height,
+        } = layout;
+        let mut canvas = vec![vec![(' ', None); width]; height];
 
         for (index, entry) in flat.iter().enumerate() {
             let children: Vec<usize> = (index + 1..flat.len())
@@ -160,7 +246,7 @@ impl Graph {
         }
 
         let veil = match clock {
-            Clock::At(frame) => Veil::at(frame, width, depth),
+            Clock::At(frame) => Veil::at(frame, width, lefts.len()),
             Clock::Still | Clock::Running(_) => None,
         };
 
@@ -372,6 +458,124 @@ fn segments(row: &[Cell]) -> Vec<Segment> {
     }
 
     out
+}
+
+#[cfg(test)]
+mod pan {
+    use super::*;
+
+    const ROOM: Room = Room {
+        width: 40,
+        height: 10,
+    };
+
+    fn layout() -> Layout {
+        Layout {
+            boxes: Vec::new(),
+            width: 100,
+            height: 30,
+        }
+    }
+
+    #[test]
+    fn following_a_box_in_view_moves_nothing() {
+        let mut pan = Pan { left: 5, top: 2 };
+        pan.follow(
+            Placed {
+                x: 10,
+                y: 3,
+                width: 16,
+            },
+            ROOM,
+        );
+        assert_eq!(pan, Pan { left: 5, top: 2 });
+    }
+
+    #[test]
+    fn following_moves_the_fewest_steps_either_way() {
+        let mut pan = Pan::ORIGIN;
+        pan.follow(
+            Placed {
+                x: 50,
+                y: 12,
+                width: 16,
+            },
+            ROOM,
+        );
+        assert_eq!(pan, Pan { left: 26, top: 7 });
+
+        pan.follow(
+            Placed {
+                x: 20,
+                y: 6,
+                width: 16,
+            },
+            ROOM,
+        );
+        assert_eq!(pan, Pan { left: 20, top: 6 });
+    }
+
+    #[test]
+    fn a_box_wider_than_the_room_shows_its_left_edge() {
+        let mut pan = Pan::ORIGIN;
+        pan.follow(
+            Placed {
+                x: 50,
+                y: 0,
+                width: 34,
+            },
+            Room {
+                width: 20,
+                height: 10,
+            },
+        );
+        assert_eq!(pan.left, 50);
+    }
+
+    #[test]
+    fn a_shift_stops_at_both_edges() {
+        let mut pan = Pan::ORIGIN;
+        pan.shift(-6, -3, &layout(), ROOM);
+        assert_eq!(pan, Pan::ORIGIN);
+
+        pan.shift(500, 500, &layout(), ROOM);
+        assert_eq!(pan, Pan { left: 60, top: 20 });
+    }
+
+    #[test]
+    fn a_canvas_smaller_than_the_room_never_pans() {
+        let mut pan = Pan { left: 3, top: 3 };
+        pan.clamp_to(
+            &Layout {
+                boxes: Vec::new(),
+                width: 30,
+                height: 8,
+            },
+            ROOM,
+        );
+        assert_eq!(pan, Pan::ORIGIN);
+    }
+
+    #[test]
+    fn the_layout_matches_what_is_drawn() {
+        let plan = Plan {
+            root: Node {
+                operation: "Limit".to_owned(),
+                detail: None,
+                startup_cost: 0.0,
+                total_cost: 1.0,
+                rows: 1,
+                width: 1,
+                actual: None,
+                children: Vec::new(),
+            },
+        };
+        let graph = Graph::draw(&plan, 0, Clock::Still);
+        let layout = Layout::of(&plan);
+
+        assert_eq!(layout.boxes, graph.boxes);
+        assert_eq!(layout.height, graph.lines.len());
+    }
 }
 
 #[cfg(test)]

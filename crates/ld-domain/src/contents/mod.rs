@@ -17,7 +17,7 @@ pub use subject::{Defined, Subject, TableRef};
 use crate::grid::ColumnScroll;
 use crate::inspect::Inspector;
 use crate::model::{DbError, QueryId, Statement};
-use crate::plan::Plan;
+use crate::plan::{Pan, Plan};
 use crate::search::{Direction, Search};
 use crate::selection::Selection;
 use crate::text::{Point, TextPage};
@@ -43,6 +43,8 @@ pub struct ContentsPanel {
     plan: Option<Plan>,
     /// Kept across plans, so a refresh stays in the view it was in.
     plan_view: PlanView,
+    /// The graph's viewport: the wheel moves it, a selection pulls it along.
+    pub pan: Pan,
     /// Frames since the graph was last opened or redrawn from a new plan.
     clock: u32,
     /// Only while the panel loads the plan being analyzed.
@@ -141,6 +143,7 @@ impl ContentsPanel {
     /// Opening the graph replays its reveal.
     pub const fn set_plan_view(&mut self, view: PlanView) {
         self.plan_view = view;
+        self.pan = Pan::ORIGIN;
         self.clock = 0;
     }
 
@@ -332,6 +335,7 @@ impl ContentsPanel {
         self.column = Cursor::default();
         self.scroll = Scroll::default();
         self.column_scroll = ColumnScroll::default();
+        self.pan = Pan::ORIGIN;
         self.rows = Selection::default();
         self.columns = Selection::default();
     }

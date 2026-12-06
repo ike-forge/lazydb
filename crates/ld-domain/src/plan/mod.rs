@@ -4,7 +4,7 @@
 mod flow;
 mod graph;
 
-pub use graph::{BOX_H, Clock, Graph, Placed, SETTLED_FRAMES, Veil};
+pub use graph::{BOX_H, Clock, Graph, Layout, Pan, Placed, Room, SETTLED_FRAMES, Veil};
 
 use serde::Deserialize;
 

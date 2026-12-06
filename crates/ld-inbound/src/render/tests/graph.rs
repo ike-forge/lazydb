@@ -75,19 +75,22 @@ fn a_zoomed_plan_draws_its_graph() {
 }
 
 #[test]
-fn selecting_a_node_past_the_edge_scrolls_it_whole_into_view() {
-    let mut state = graphed();
-    assert!(state.contents.select_plan_node(3));
+fn the_graph_is_drawn_from_its_pan_and_never_past_its_edge() {
+    for left in [6, 100] {
+        let mut state = graphed();
+        state.contents.pan = ld_domain::plan::Pan { left, top: 0 };
 
-    let buffer = draw_state(70, 14, &state);
-    assert_eq!(
-        row(&buffer, 7),
-        "│             ┃ ╭──────────────╮   ╭────────────────────────────────╮│"
-    );
-    assert_eq!(
-        row(&buffer, 9),
-        "│             ┗─┤              │◄──┤ using customers_pkey on custo… ││"
-    );
+        let buffer = draw_state(70, 14, &state);
+        assert_eq!(
+            row(&buffer, 7),
+            "│             ┃ ╭──────────────╮   ╭────────────────────────────────╮│",
+            "pan {left}"
+        );
+        assert_eq!(
+            row(&buffer, 9),
+            "│             ┗─┤              │◄──┤ using customers_pkey on custo… ││"
+        );
+    }
 }
 
 #[test]

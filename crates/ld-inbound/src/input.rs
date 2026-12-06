@@ -52,15 +52,29 @@ pub fn to_key_press(event: KeyEvent) -> Option<KeyPress> {
 /// pointer crosses.
 #[must_use]
 pub fn is_bound(event: MouseEvent) -> bool {
-    event.modifiers.is_empty()
-        && matches!(
-            event.kind,
-            MouseEventKind::Down(MouseButton::Left)
-                | MouseEventKind::Up(MouseButton::Left)
-                | MouseEventKind::Drag(MouseButton::Left)
-                | MouseEventKind::ScrollUp
-                | MouseEventKind::ScrollDown
-        )
+    sideways(event).is_some()
+        || event.modifiers.is_empty()
+            && matches!(
+                event.kind,
+                MouseEventKind::Down(MouseButton::Left)
+                    | MouseEventKind::Up(MouseButton::Left)
+                    | MouseEventKind::Drag(MouseButton::Left)
+                    | MouseEventKind::ScrollUp
+                    | MouseEventKind::ScrollDown
+            )
+}
+
+/// A tilted wheel or a sideways swipe, or shift with a plain wheel: the
+/// convention for mice that only roll.
+fn sideways(event: MouseEvent) -> Option<Wheel> {
+    let shift = event.modifiers == KeyModifiers::SHIFT;
+    match event.kind {
+        MouseEventKind::ScrollLeft if event.modifiers.is_empty() || shift => Some(Wheel::Left),
+        MouseEventKind::ScrollRight if event.modifiers.is_empty() || shift => Some(Wheel::Right),
+        MouseEventKind::ScrollUp if shift => Some(Wheel::Left),
+        MouseEventKind::ScrollDown if shift => Some(Wheel::Right),
+        _ => None,
+    }
 }
 
 /// `None` for unbound gestures and presses outside every panel.
@@ -70,6 +84,9 @@ pub fn to_pointer(event: MouseEvent, map: &FrameMap) -> Option<Pointer> {
     // because shift-drag is the terminal's text-selection escape.
     if !is_bound(event) {
         return None;
+    }
+    if let Some(direction) = sideways(event) {
+        return notch(map, event, direction);
     }
 
     match event.kind {
@@ -206,13 +223,41 @@ mod tests {
     }
 
     #[test]
-    fn a_horizontal_wheel_is_dropped() {
-        for kind in [MouseEventKind::ScrollLeft, MouseEventKind::ScrollRight] {
+    fn a_sideways_notch_or_shift_with_the_wheel_scrolls_sideways() {
+        let shifted = |kind| MouseEvent {
+            modifiers: KeyModifiers::SHIFT,
+            ..at(kind, 3, 2)
+        };
+        let cases = [
+            (at(MouseEventKind::ScrollLeft, 3, 2), Wheel::Left),
+            (at(MouseEventKind::ScrollRight, 3, 2), Wheel::Right),
+            (shifted(MouseEventKind::ScrollLeft), Wheel::Left),
+            (shifted(MouseEventKind::ScrollUp), Wheel::Left),
+            (shifted(MouseEventKind::ScrollDown), Wheel::Right),
+        ];
+
+        for (event, direction) in cases {
             assert_eq!(
-                to_pointer(at(kind, 3, 2), &map()),
-                None,
-                "there is no horizontal navigation to reach"
+                to_pointer(event, &map()),
+                Some(Pointer::Wheel {
+                    panel: Panel::Objects,
+                    direction
+                }),
+                "{event:?}"
             );
+        }
+    }
+
+    #[test]
+    fn ctrl_or_alt_with_the_wheel_is_not_a_gesture() {
+        for modifiers in [KeyModifiers::CONTROL, KeyModifiers::ALT] {
+            for kind in [MouseEventKind::ScrollDown, MouseEventKind::ScrollRight] {
+                let event = MouseEvent {
+                    modifiers,
+                    ..at(kind, 3, 2)
+                };
+                assert_eq!(to_pointer(event, &map()), None, "{event:?}");
+            }
         }
     }
 

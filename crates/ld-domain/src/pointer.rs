@@ -51,6 +51,11 @@ pub enum Click {
         panel: Panel,
         column: usize,
     },
+    /// A box of the plan graph, by [`crate::plan::Plan::flat`] index.
+    Node {
+        panel: Panel,
+        node: usize,
+    },
     /// The `s` or `f` binding, by pointer.
     Mark {
         panel: Panel,
@@ -77,6 +82,9 @@ pub enum Mark {
 pub enum Wheel {
     Up,
     Down,
+    /// A tilted wheel or a sideways swipe, or shift with the wheel.
+    Left,
+    Right,
 }
 
 impl Click {
@@ -85,6 +93,7 @@ impl Click {
         match self {
             Self::Row { panel, .. }
             | Self::Column { panel, .. }
+            | Self::Node { panel, .. }
             | Self::Mark { panel, .. }
             | Self::Tab { panel, .. }
             | Self::Panel(panel) => panel,
