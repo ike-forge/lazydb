@@ -422,13 +422,16 @@ fn a_failed_question_stops_the_questions_but_not_the_timer() {
 }
 
 #[test]
-fn the_analyzed_plan_fills_in_without_replaying_the_reveal() {
+fn the_analyzed_plan_reveals_itself_again() {
     let mut state = analyzing();
+    for _ in 0..crate::plan::SETTLED_FRAMES {
+        update(&mut state, Msg::Frame);
+    }
 
     answer_plan(&mut state, JOIN_PLAN);
 
     assert!(state.contents.running().is_none());
-    assert!(state.contents.clock() >= crate::plan::SETTLED_FRAMES);
+    assert_eq!(state.contents.clock(), 0);
     assert!(state.contents.plan().is_some());
 }
 

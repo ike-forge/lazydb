@@ -291,12 +291,9 @@ impl ContentsPanel {
                 Ok(plan) => {
                     let page = plan.page();
                     self.plan = Some(plan);
-                    // A new plan reveals itself; an analysis fills in the
-                    // boxes already on screen.
-                    self.clock = match self.running.take() {
-                        Some(_) => self.clock.max(crate::plan::SETTLED_FRAMES),
-                        None => 0,
-                    };
+                    // Every new plan reveals itself, an analysis included.
+                    self.running = None;
+                    self.clock = 0;
                     page
                 }
                 Err(error) => {
