@@ -5,8 +5,8 @@ use crate::style::{Severity, Token};
 
 use super::graph::{Cell, Clock, Placed};
 
-/// Frames a dot takes to move one cell: twenty cells a second at 60 fps.
-const FRAMES_PER_CELL: u32 = 3;
+/// Frames a dot takes to move one cell: about seven cells a second at 60 fps.
+const FRAMES_PER_CELL: u32 = 9;
 
 /// By the rows an edge carries, as SQL Server thickens its arrows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
