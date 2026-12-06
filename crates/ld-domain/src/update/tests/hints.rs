@@ -246,7 +246,11 @@ fn sweep_fixtures() -> Vec<State> {
     type_in(&mut form, "x");
     press(&mut form, Key::Enter);
 
+    let [text, inside] = ddl_text(geometry);
+
     vec![
+        text,
+        inside,
         covered,
         elsewhere,
         moved,
@@ -266,6 +270,17 @@ fn sweep_fixtures() -> Vec<State> {
         form,
         planned(),
     ]
+}
+
+/// At the start and inside a line, so `b`, `0` and `h` have somewhere to go.
+fn ddl_text(geometry: Geometry) -> [State; 2] {
+    let mut text = browsing_tables(&[("shop", &["orders"])]);
+    text.geometry = geometry;
+    press(&mut text, Key::Char('D'));
+    let mut inside = text.clone();
+    press(&mut inside, Key::Char('w'));
+    press(&mut inside, Key::Char('w'));
+    [text, inside]
 }
 
 /// Compares view models: `State` is not `PartialEq` and every press sets

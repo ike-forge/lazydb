@@ -74,7 +74,7 @@ pub(super) fn row_count(state: &State, panel: Panel) -> usize {
     match panel {
         Panel::Objects => tree_rows(state),
         Panel::Structure => crate::view::ddl_rows(state),
-        Panel::Contents => state.contents.row_count(),
+        Panel::Contents => state.contents.cursor_len(),
         Panel::Queries => match state.queries.tab() {
             QueriesTab::Sql => 0,
             QueriesTab::Logs => state.log.len(),
@@ -291,7 +291,7 @@ pub(super) fn clamp_lists(state: &mut State) {
     state.ddl.selection.clamp_to(crate::view::ddl_rows(state));
 
     // A filter shrinks the grid under a cursor no page change reset.
-    state.contents.cursor.clamp_to(state.contents.row_count());
+    state.contents.cursor.clamp_to(state.contents.cursor_len());
     state.contents.rows.clamp_to(state.contents.row_count());
     state
         .contents

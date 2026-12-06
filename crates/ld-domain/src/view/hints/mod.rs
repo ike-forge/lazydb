@@ -15,7 +15,7 @@ use bindings::{
     FORGET_ARMED, FORMAT, GRAPH, HISTORY, HISTORY_GLOBAL, HISTORY_HINT, INSERT, INSERT_ROW,
     INSPECT_GLOBAL, INSPECT_ROW, LEAVE, MODE, MOVE, NEXT_MATCH, NEXT_OPTION, NEXT_PAGE, NULL,
     PALETTE_GLOBAL, PLAN, REFRESH, RUN, SAVE, SAVE_HINT, SAVE_OVERWRITE, SEARCH, SEARCH_GLOBAL,
-    SELECT, SORT, STOP, TOGGLE, TREE, UNSET,
+    SELECT, SHOW_DDL, SORT, STOP, TOGGLE, TREE, UNSET,
 };
 pub(crate) use bindings::{GLOBAL, THEMES, THEMES_GLOBAL};
 
@@ -370,7 +370,10 @@ fn selected(state: &State) -> bool {
     match state.focus() {
         Panel::Objects => state.tables.selection.is_active(),
         Panel::Structure => state.ddl.selection.is_active(),
-        Panel::Contents => state.contents.rows.is_active() || state.contents.columns.is_active(),
+        Panel::Contents => match state.contents.text() {
+            Some(page) => page.visual() != crate::text::Visual::Off,
+            None => state.contents.rows.is_active() || state.contents.columns.is_active(),
+        },
         // The SQL tab is an editor with no selection.
         Panel::Queries => {
             state.queries.tab() == QueriesTab::Logs && state.log.selection.is_active()
@@ -394,7 +397,7 @@ fn live(state: &State, binding: &Binding) -> bool {
             Panel::Objects => crate::update::schema_refresh(state).is_some(),
             Panel::Contents => matches!(
                 crate::update::rerun_of(state),
-                crate::update::Rerun::Read { .. }
+                crate::update::Rerun::Read { .. } | crate::update::Rerun::Definition(_)
             ),
             Panel::Structure | Panel::Queries => false,
         },
@@ -414,6 +417,12 @@ fn live(state: &State, binding: &Binding) -> bool {
         INSERT_ROW => {
             state.geometry.inspector_rows() > 0 && crate::update::insert_form(state).is_ok()
         }
+        SHOW_DDL => state.schema().is_some_and(|catalog| {
+            matches!(
+                state.tables.selected(catalog),
+                Some(crate::tree::Node::Schema { .. } | crate::tree::Node::Table { .. })
+            )
+        }),
         _ => true,
     }
 }

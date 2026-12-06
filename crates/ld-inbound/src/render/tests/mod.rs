@@ -43,6 +43,7 @@ mod palette;
 mod queries;
 mod scroll;
 mod search;
+mod text;
 mod tree;
 
 fn held(anchor: usize, cursor: usize) -> Selection {

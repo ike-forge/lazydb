@@ -131,6 +131,7 @@ impl ContentsPanel {
             } => fetch.in_flight(),
             ContentsState::Empty
             | ContentsState::Failed { .. }
+            | ContentsState::Text { .. }
             | ContentsState::Loaded {
                 paging: Paging::Ended,
                 ..
@@ -272,7 +273,9 @@ impl ContentsPanel {
         match self.state {
             ContentsState::Loading { .. } => self.first_page(page, cap, query),
             ContentsState::Loaded { .. } => self.later_page(page, cap, query),
-            ContentsState::Empty | ContentsState::Failed { .. } => Landed::Elsewhere,
+            ContentsState::Empty | ContentsState::Failed { .. } | ContentsState::Text { .. } => {
+                Landed::Elsewhere
+            }
         }
     }
 

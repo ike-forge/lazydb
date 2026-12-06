@@ -622,6 +622,15 @@ pub enum PanelBody {
         /// `None` where a filter hid the cursor's node.
         selected: Option<crate::plan::Placed>,
     },
+    /// Read-only text walked by a point cursor. `lines` start at `offset`
+    /// and fill the panel; the renderer scrolls sideways to the cursor.
+    Text {
+        lines: Vec<TextLine>,
+        offset: usize,
+        total: usize,
+        cursor: crate::text::Point,
+        marked: Option<TextMark>,
+    },
     Log {
         rows: Vec<LogRow>,
         selected: usize,
@@ -629,6 +638,20 @@ pub enum PanelBody {
         ranges: Ranges,
         flash: bool,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextLine {
+    pub segments: Vec<Segment>,
+    /// Character ranges of the search's hits.
+    pub matches: Vec<std::ops::Range<usize>>,
+}
+
+/// A `v`/`V` selection, or a yank's afterglow over the lines it copied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextMark {
+    pub stretch: crate::text::Stretch,
+    pub flash: bool,
 }
 
 /// It cannot contend with a selection: the yank spent it, and the next input

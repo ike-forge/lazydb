@@ -17,8 +17,11 @@ use crate::search::Search;
 use crate::selection::Ranges;
 use crate::state::State;
 use crate::style::{Segment, Severity, Token};
+use crate::text::{Stretch, TextPage};
 
-use super::{InspectBody, InspectField, InspectValue, InspectView, PanelBody, waiting};
+use super::{
+    InspectBody, InspectField, InspectValue, InspectView, PanelBody, TextLine, TextMark, waiting,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GridColumn {
@@ -134,6 +137,18 @@ pub(super) fn title(state: &State) -> Vec<Segment> {
         ContentsState::Loading { subject, .. } | ContentsState::Failed { subject, .. } => {
             named(state.engine(), BASE, subject, None)
         }
+        ContentsState::Text { of, page } => {
+            let mut segments = vec![
+                Segment::plain(format!("{BASE} — ")),
+                Segment::styled("DDL of ", Token::Muted),
+            ];
+            segments.extend(of.segments());
+            segments.push(Segment::plain(match page.len() {
+                1 => " (1 line)".to_owned(),
+                count => format!(" ({count} lines)"),
+            }));
+            segments
+        }
         ContentsState::Loaded { subject, page, .. } => {
             let mut segments = named(state.engine(), BASE, subject, Some(count(page)));
             if pages_may_shift(state, subject) {
@@ -211,8 +226,54 @@ pub(super) fn body(state: &State) -> PanelBody {
             text: error.clone(),
             token: Some(Token::Severity(Severity::Danger)),
         },
+        ContentsState::Text { page, .. } => text(state, page),
         ContentsState::Loaded { .. } if state.contents.shows_graph() => graph(state),
         ContentsState::Loaded { subject, page, .. } => grid(state, subject, page),
+    }
+}
+
+/// Only the lines the panel can show, as the grid projects its rows.
+fn text(state: &State, page: &TextPage) -> PanelBody {
+    let offset = state.contents.scroll.offset();
+    let height = match state.geometry.height(Panel::Contents) {
+        0 => usize::MAX,
+        height => height,
+    };
+    let cursor = page.point(state.contents.cursor.index());
+    let flash = super::flash_over(state, Panel::Contents);
+    let marked = match flash {
+        Some(flash) => flash.rows().first().map(|lines| TextMark {
+            stretch: Stretch::Lines {
+                first: lines.first(),
+                last: lines.last(),
+            },
+            flash: true,
+        }),
+        None => page.stretch(cursor).map(|stretch| TextMark {
+            stretch,
+            flash: false,
+        }),
+    };
+    let search = state.contents.search();
+
+    PanelBody::Text {
+        lines: page
+            .highlighted()
+            .iter()
+            .enumerate()
+            .skip(offset)
+            .take(height)
+            .map(|(at, segments)| TextLine {
+                segments: segments.clone(),
+                matches: search
+                    .map(|search| page.matches(search, at))
+                    .unwrap_or_default(),
+            })
+            .collect(),
+        offset,
+        total: page.len(),
+        cursor,
+        marked,
     }
 }
 

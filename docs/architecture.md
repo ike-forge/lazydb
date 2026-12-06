@@ -153,6 +153,15 @@ share is its cost beyond its children's, of the root's; from 20% it is
 warning-coloured, from 50% danger. The domain draws the whole canvas; the
 renderer crops it with the selected node in view.
 
+`D` in Objects or Structure shows the DDL of the schema or table under the
+tree cursor in Results as text, built from the catalog (`create/`), so `r`
+rebuilds it without a query. A schema's script creates its tables, then its
+views, then Postgres's foreign keys as `ALTER TABLE`s, so it runs in order;
+a keyspace's opens with `CREATE KEYSPACE` from its replication options. The
+text has a point cursor over the grid's line cursor: `h`/`l`, `w`/`b`,
+`0`/`$` move it, `v` selects characters and `V` lines, `y` copies the
+selection or the line, `Y` all of it.
+
 ## 7. Paging
 
 Postgres has no resumable paging state: table browse is `LIMIT/OFFSET`

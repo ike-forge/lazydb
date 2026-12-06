@@ -25,6 +25,7 @@ mod overlay;
 mod palette;
 pub mod render;
 mod save;
+mod text;
 pub mod theme;
 mod themes;
 mod toast;

@@ -17,6 +17,7 @@ use super::connections::{
     cancel_connecting, connections_key, failed_key, nothing_behind, offer_connections,
     open_connections,
 };
+use super::definition::{end_visual, show_definition, text_key};
 use super::drop::{drop_key, open_drop};
 use super::export::{cancel_pending_export, export_chord, export_key, open_export};
 use super::history::{disarm, forget, history_key, open_history, step, widen};
@@ -135,6 +136,10 @@ pub(super) fn overlay_key(state: &mut State, key: Key) -> Option<Vec<Effect>> {
 }
 
 pub(super) fn panel_key(state: &mut State, key: Key) -> Vec<Effect> {
+    if let Some(effects) = text_key(state, key) {
+        return effects;
+    }
+
     match key {
         Key::Char('q') => return quit(state),
         Key::Char('?') => open_palette(state),
@@ -182,6 +187,7 @@ pub(super) fn panel_key(state: &mut State, key: Key) -> Vec<Effect> {
         Key::Char('z') if state.focus() == Panel::Contents => {
             state.contents.zoom = state.contents.zoom.toggled();
         }
+        Key::Char('D') => show_definition(state),
         Key::Char('d') => open_drop(state),
         Key::Char('i') => open_insert(state),
         Key::Char('r') => return refresh(state),
@@ -334,7 +340,7 @@ pub(super) fn escape(state: &mut State) {
         return;
     }
 
-    if stop_extending(state) || clear_selection(state) {
+    if end_visual(state) || stop_extending(state) || clear_selection(state) {
         return;
     }
 

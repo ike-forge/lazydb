@@ -37,6 +37,7 @@ mod columns;
 mod commit;
 mod connections;
 mod databases;
+mod definition;
 mod drop;
 mod edit;
 mod editor;

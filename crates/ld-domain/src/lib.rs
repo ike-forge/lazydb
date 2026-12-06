@@ -45,6 +45,7 @@ pub mod slide;
 pub mod sql;
 pub mod state;
 pub mod style;
+pub mod text;
 pub mod theme;
 pub mod tree;
 pub mod update;

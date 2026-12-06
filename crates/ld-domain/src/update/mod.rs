@@ -28,6 +28,7 @@ use std::time::Duration;
 mod buffers;
 mod commit;
 mod connections;
+mod definition;
 mod drop;
 mod edit;
 mod export;

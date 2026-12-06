@@ -16,6 +16,28 @@ pub fn statements(engine: Engine, schema: &Schema, table: &Table) -> Vec<String>
     }
 }
 
+/// A schema or keyspace and everything in it, in an order the engine
+/// accepts as one script.
+#[must_use]
+pub fn schema_statements(engine: Engine, schema: &Schema) -> Vec<String> {
+    match engine {
+        Engine::Postgres => postgres::schema_statements(schema),
+        Engine::Cassandra => cassandra::schema_statements(schema),
+    }
+}
+
+/// A blank line between blocks.
+fn joined(blocks: Vec<Vec<String>>) -> Vec<String> {
+    let mut lines = Vec::new();
+    for block in blocks {
+        if !lines.is_empty() {
+            lines.push(String::new());
+        }
+        lines.extend(block);
+    }
+    lines
+}
+
 /// Bare when the engine would read it back unchanged, quoted otherwise.
 #[must_use]
 pub fn ident(engine: Engine, name: &str) -> String {
