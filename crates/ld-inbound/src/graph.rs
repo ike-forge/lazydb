@@ -1,7 +1,7 @@
 //! A plan's graph: the domain draws it whole, this crops it to the panel with
 //! the selected node in view.
 
-use ld_domain::plan::{BOX_H, Placed, Veil};
+use ld_domain::plan::{BOX_H, Pan, Placed, Veil};
 use ld_domain::style::Segment;
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -12,44 +12,30 @@ use ratatui::widgets::Paragraph;
 use crate::body::Extent;
 use crate::theme::Theme;
 
-/// The fewest steps from the origin that bring `selected` fully in, or its
-/// near edge where it is larger than the area.
-fn offsets(selected: Option<Placed>, area: Rect) -> (usize, usize) {
-    let Some(placed) = selected else {
-        return (0, 0);
-    };
-    let along = |start: usize, length: usize, room: u16| {
-        (start + length)
-            .saturating_sub(usize::from(room))
-            .min(start)
-    };
-
-    (
-        along(placed.x, placed.width, area.width),
-        along(placed.y, BOX_H, area.height),
-    )
+/// What was drawn: the extents for the scrollbars and where each box landed.
+pub(crate) struct Drawn {
+    pub(crate) rows: Extent,
+    pub(crate) columns: Extent,
+    pub(crate) nodes: Vec<NodeAt>,
 }
 
-/// Vertical and horizontal extents, for the scrollbars.
-pub(crate) fn render(
-    frame: &mut Frame,
-    area: Rect,
-    lines: &[Vec<Segment>],
-    (selected, veil): (Option<Placed>, Option<Veil>),
-    theme: Theme,
-) -> (Extent, Extent) {
-    let (left, top) = offsets(selected, area);
-    let shown: Vec<Line> = lines
-        .iter()
-        .skip(top)
-        .take(usize::from(area.height))
-        .map(|line| cropped(line, left, usize::from(area.width), theme))
-        .collect();
-    frame.render_widget(Paragraph::new(shown), area);
-    if let Some(veil) = veil {
-        veiled(frame, area, left, veil, theme);
-    }
+/// A box in frame coordinates, cut to the panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct NodeAt {
+    pub(crate) area: Rect,
+    /// A [`ld_domain::plan::Plan::flat`] index.
+    pub(crate) node: usize,
+}
 
+pub(crate) struct Canvas<'a> {
+    pub(crate) lines: &'a [Vec<Segment>],
+    pub(crate) boxes: &'a [Placed],
+    pub(crate) pan: Pan,
+    pub(crate) veil: Option<Veil>,
+}
+
+pub(crate) fn render(frame: &mut Frame, area: Rect, canvas: &Canvas, theme: Theme) -> Drawn {
+    let lines = canvas.lines;
     let width = lines
         .iter()
         .map(|line| {
@@ -59,18 +45,70 @@ pub(crate) fn render(
         })
         .max()
         .unwrap_or(0);
-    (
-        Extent {
+    // The domain clamps against the last frame's size; this one may be
+    // smaller.
+    let left = canvas
+        .pan
+        .left
+        .min(width.saturating_sub(usize::from(area.width)));
+    let top = canvas
+        .pan
+        .top
+        .min(lines.len().saturating_sub(usize::from(area.height)));
+    let shown: Vec<Line> = lines
+        .iter()
+        .skip(top)
+        .take(usize::from(area.height))
+        .map(|line| cropped(line, left, usize::from(area.width), theme))
+        .collect();
+    frame.render_widget(Paragraph::new(shown), area);
+    if let Some(veil) = canvas.veil {
+        veiled(frame, area, left, veil, theme);
+    }
+
+    Drawn {
+        rows: Extent {
             position: top,
             total: lines.len(),
             visible: usize::from(area.height),
         },
-        Extent {
+        columns: Extent {
             position: left,
             total: width,
             visible: usize::from(area.width),
         },
-    )
+        nodes: nodes(canvas.boxes, area, (left, top)),
+    }
+}
+
+/// Only the boxes at least partly in view.
+fn nodes(boxes: &[Placed], area: Rect, (left, top): (usize, usize)) -> Vec<NodeAt> {
+    let view = |start: usize, origin: usize, along: u16| {
+        u16::try_from(start.saturating_sub(origin))
+            .unwrap_or(u16::MAX)
+            .saturating_add(along)
+    };
+
+    boxes
+        .iter()
+        .enumerate()
+        .filter_map(|(node, placed)| {
+            let (right, bottom) = (placed.x + placed.width, placed.y + BOX_H);
+            if right <= left || bottom <= top {
+                return None;
+            }
+            let x = view(placed.x, left, area.x);
+            let y = view(placed.y, top, area.y);
+            let drawn = Rect::new(
+                x,
+                y,
+                view(right, left, area.x).saturating_sub(x),
+                view(bottom, top, area.y).saturating_sub(y),
+            )
+            .intersection(area);
+            (!drawn.is_empty()).then_some(NodeAt { area: drawn, node })
+        })
+        .collect()
 }
 
 /// Each cell's colour blended toward the background by how much of its
@@ -156,8 +194,12 @@ mod tests {
                 render(
                     frame,
                     Rect::new(0, 0, 40, 1),
-                    std::slice::from_ref(&line),
-                    (None, Some(veil)),
+                    &Canvas {
+                        lines: std::slice::from_ref(&line),
+                        boxes: &[],
+                        pan: Pan::ORIGIN,
+                        veil: Some(veil),
+                    },
                     Theme::default(),
                 );
             })
@@ -184,33 +226,35 @@ mod tests {
     }
 
     #[test]
-    fn a_node_in_view_moves_nothing() {
-        let placed = Placed {
-            x: 10,
-            y: 2,
-            width: 16,
-        };
-        assert_eq!(offsets(Some(placed), Rect::new(0, 0, 40, 10)), (0, 0));
-    }
+    fn a_box_lands_where_the_pan_put_it_and_one_out_of_view_is_not_clickable() {
+        let boxes = [
+            Placed {
+                x: 0,
+                y: 0,
+                width: 16,
+            },
+            Placed {
+                x: 19,
+                y: 6,
+                width: 16,
+            },
+        ];
 
-    #[test]
-    fn a_node_past_the_corner_is_scrolled_just_into_view() {
-        let placed = Placed {
-            x: 50,
-            y: 12,
-            width: 16,
-        };
-        assert_eq!(offsets(Some(placed), Rect::new(0, 0, 40, 10)), (26, 7));
-    }
+        let nodes = nodes(&boxes, Rect::new(10, 2, 20, 8), (20, 3));
 
-    #[test]
-    fn a_node_wider_than_the_panel_shows_its_left_edge() {
-        let placed = Placed {
-            x: 50,
-            y: 0,
-            width: 34,
-        };
-        assert_eq!(offsets(Some(placed), Rect::new(0, 0, 20, 10)), (50, 0));
+        assert_eq!(
+            nodes,
+            [NodeAt {
+                area: Rect::new(10, 5, 15, 5),
+                node: 1
+            }],
+            "cut at the panel's left edge; the root sits wholly left of the view"
+        );
+        assert_eq!(
+            super::nodes(&boxes, Rect::new(10, 2, 20, 8), (0, 0))[1].area,
+            Rect::new(29, 8, 1, 2),
+            "and at its right and bottom edges"
+        );
     }
 
     #[test]

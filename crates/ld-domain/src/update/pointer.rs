@@ -6,13 +6,16 @@ use crate::panel::Panel;
 use crate::pointer::{Click, Held, Mark, Pointer, Press, Wheel};
 use crate::state::State;
 
+use super::inspect::open_inspector;
 use super::{
-    Effect, activate, axes, escape, open_filter, overlay_key, panel_scroll, row_count, scroll_len,
-    show_tab,
+    Effect, Side, activate, axes, escape, graph_room, open_filter, overlay_key, panel_scroll,
+    row_count, scroll_len, show_tab, step_column,
 };
 
 /// Rows per notch, in the panel's own unit. Three is what terminals settled on.
 pub(super) const WHEEL_ROWS: usize = 3;
+/// Cells per sideways notch over the graph: a cell is half as wide as tall.
+const WHEEL_COLUMNS: usize = 2 * WHEEL_ROWS;
 
 /// Every gesture decomposes into an existing binding.
 pub(super) fn handle_pointer(state: &mut State, pointer: Pointer) -> Vec<Effect> {
@@ -65,6 +68,7 @@ pub(super) fn handle_pointer(state: &mut State, pointer: Pointer) -> Vec<Effect>
                     let key = match direction {
                         Wheel::Down => Key::Down,
                         Wheel::Up => Key::Up,
+                        Wheel::Left | Wheel::Right => return Vec::new(),
                     };
                     for _ in 0..WHEEL_ROWS {
                         overlay_key(state, key);
@@ -108,20 +112,45 @@ fn scrolls(overlay: Option<&Overlay>) -> bool {
     )
 }
 
-/// Neither focuses nor moves the selection: a keypress returns you.
+/// Neither focuses nor moves the selection: a keypress returns you. Sideways
+/// over a grid is the exception, as `h` and `l`: its columns follow their
+/// cursor.
 pub(super) fn wheel(state: &mut State, panel: Panel, direction: Wheel) {
+    if panel == Panel::Contents
+        && let Some((layout, room)) = graph_room(state)
+    {
+        let (rows, columns) = (WHEEL_ROWS.cast_signed(), WHEEL_COLUMNS.cast_signed());
+        let (columns, rows) = match direction {
+            Wheel::Up => (0, -rows),
+            Wheel::Down => (0, rows),
+            Wheel::Left => (-columns, 0),
+            Wheel::Right => (columns, 0),
+        };
+        state.contents.pan.shift(columns, rows, &layout, room);
+        return;
+    }
+
     let len = scroll_len(state, panel);
     let height = state.geometry.height(panel);
-
-    let Some(scroll) = panel_scroll(state, panel) else {
-        return;
+    let side = match direction {
+        Wheel::Left => Side::Left,
+        Wheel::Right => Side::Right,
+        Wheel::Up | Wheel::Down => {
+            let Some(scroll) = panel_scroll(state, panel) else {
+                return;
+            };
+            for _ in 0..WHEEL_ROWS {
+                match direction {
+                    Wheel::Down => scroll.down(len, height),
+                    _ => scroll.up(),
+                }
+            }
+            return;
+        }
     };
 
-    for _ in 0..WHEEL_ROWS {
-        match direction {
-            Wheel::Down => scroll.down(len, height),
-            Wheel::Up => scroll.up(),
-        }
+    if panel == Panel::Contents && !state.contents.shows_graph() {
+        step_column(state, side);
     }
 }
 
@@ -152,6 +181,13 @@ pub(super) fn click_at(state: &mut State, click: Click) -> Vec<Effect> {
                     Mark::Sort => state.contents.cycle_sort(column),
                     Mark::Filter => open_filter(state),
                 }
+            }
+            return Vec::new();
+        }
+        // Clicking is a commitment: the node's details open, as `⏎`.
+        Click::Node { node, .. } => {
+            if state.contents.shows_graph() && state.contents.select_plan_node(node) {
+                open_inspector(state);
             }
             return Vec::new();
         }

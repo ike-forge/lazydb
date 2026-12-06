@@ -101,6 +101,8 @@ pub(crate) enum Unit {
     Rows { header: u16 },
     /// Empty for the Queries editor, whose lines belong to no rows.
     Lines { rows: Vec<Option<usize>> },
+    /// A plan's graph: boxes, not rows.
+    Nodes(Vec<crate::graph::NodeAt>),
 }
 
 /// One argument for where a body is, rather than three that can disagree.
@@ -187,17 +189,23 @@ pub(crate) fn render(
         PanelBody::Editor { .. } => Some(editor_body(frame, area, body, focused, theme)),
         PanelBody::Graph {
             lines,
-            selected,
+            boxes,
+            pan,
             veil,
         } => {
-            let (extent, columns) =
-                crate::graph::render(frame, area, lines, (*selected, *veil), theme);
+            let canvas = crate::graph::Canvas {
+                lines,
+                boxes,
+                pan: *pan,
+                veil: *veil,
+            };
+            let drawn = crate::graph::render(frame, area, &canvas, theme);
             Some(Body {
-                extent,
-                columns: Some(columns),
+                extent: drawn.rows,
+                columns: Some(drawn.columns),
                 bands: Vec::new(),
                 marks: Vec::new(),
-                unit: Unit::Lines { rows: Vec::new() },
+                unit: Unit::Nodes(drawn.nodes),
                 selection: Span::default(),
             })
         }

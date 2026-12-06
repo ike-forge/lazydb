@@ -8,6 +8,7 @@ use ratatui::layout::{Position, Rect};
 use unicode_width::UnicodeWidthChar as _;
 
 use crate::body::{Body, Unit};
+use crate::graph::NodeAt;
 
 /// Half-open, in frame coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,6 +156,7 @@ pub(crate) enum RowStrip {
         /// Over the whole body, not only what is in view.
         rows: Vec<Option<usize>>,
     },
+    Nodes(Vec<NodeAt>),
 }
 
 impl FrameMap {
@@ -302,6 +304,13 @@ impl PanelHit {
                     column,
                 }
             }
+            Some(RowStrip::Nodes(nodes)) => nodes
+                .iter()
+                .find(|at| at.area.contains(position))
+                .map_or(chrome, |at| Click::Node {
+                    panel: self.panel,
+                    node: at.node,
+                }),
             Some(RowStrip::Lines { top, first, rows }) => {
                 if position.y < *top {
                     return chrome;
@@ -335,6 +344,7 @@ impl RowStrip {
                 first: body.extent.position,
                 len: body.extent.total,
             }),
+            Unit::Nodes(nodes) => Some(Self::Nodes(nodes.clone())),
             Unit::Lines { rows } if rows.is_empty() => None,
             Unit::Lines { rows } => Some(Self::Lines {
                 top: inner.y,
@@ -783,6 +793,40 @@ mod tests {
             "the grid runs out before the panel does"
         );
         assert_eq!(map.hit(30, 1), Some(Click::Panel(Panel::Contents)));
+    }
+
+    #[test]
+    fn a_press_on_a_graph_box_names_its_node_and_between_boxes_is_chrome() {
+        let mut graph = plain(Panel::Contents, Rect::new(16, 0, 24, 8));
+        graph.rows = Some(RowStrip::Nodes(vec![
+            NodeAt {
+                area: Rect::new(17, 1, 8, 5),
+                node: 0,
+            },
+            NodeAt {
+                area: Rect::new(28, 1, 8, 5),
+                node: 1,
+            },
+        ]));
+        let map = FrameMap::new([
+            plain(Panel::Objects, Rect::new(0, 0, 16, 7)),
+            plain(Panel::Structure, Rect::new(0, 7, 16, 4)),
+            graph,
+            plain(Panel::Queries, Rect::new(16, 8, 24, 3)),
+        ]);
+
+        assert_eq!(
+            map.hit(30, 3),
+            Some(Click::Node {
+                panel: Panel::Contents,
+                node: 1
+            })
+        );
+        assert_eq!(
+            map.hit(26, 3),
+            Some(Click::Panel(Panel::Contents)),
+            "the edge between two boxes"
+        );
     }
 
     #[test]

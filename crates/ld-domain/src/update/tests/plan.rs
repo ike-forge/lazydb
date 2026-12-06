@@ -151,7 +151,10 @@ fn ctrl_p_walks_an_open_completion_back_instead() {
 
 fn graph_selected(state: &State) -> Option<crate::plan::Placed> {
     match crate::view::view_model(state).panels[2].body.clone() {
-        crate::view::PanelBody::Graph { selected, .. } => selected,
+        crate::view::PanelBody::Graph { boxes, .. } => state
+            .contents
+            .plan_node()
+            .and_then(|node| boxes.get(node).copied()),
         other => panic!("the graph is drawn, not {other:?}"),
     }
 }
@@ -515,4 +518,133 @@ fn a_nodes_label_is_inspected_and_copied_without_the_tree() {
         super::super::yank::contents(&state).as_deref(),
         Some("Seq Scan on orders o")
     );
+}
+
+/// The graph up in a panel 20 wide and 5 tall: the join is 11 lines tall.
+fn graphed() -> State {
+    let mut state = planned();
+    state.geometry = Geometry::new([5, 5, 5, 1], 0, 0)
+        .with_grid_width(20)
+        .with_inspector(12, 0, Span::default());
+    press(&mut state, Key::Char('t'));
+    state
+}
+
+fn roll_graph(state: &mut State, direction: Wheel) {
+    point(
+        state,
+        Pointer::Wheel {
+            panel: Panel::Contents,
+            direction,
+        },
+    );
+}
+
+fn in_view(state: &State, node: usize) -> bool {
+    let placed = crate::plan::Layout::of(state.contents.plan().expect("a plan")).boxes[node];
+    let pan = state.contents.pan;
+
+    pan.left <= placed.x
+        && placed.x + placed.width.min(20) <= pan.left + 20
+        && pan.top <= placed.y
+        && placed.y + crate::plan::BOX_H <= pan.top + 5
+}
+
+#[test]
+fn a_click_on_a_box_selects_its_node_and_opens_its_details() {
+    let mut state = graphed();
+    state.focus_on(Panel::Queries);
+
+    point(
+        &mut state,
+        Pointer::Click(Click::Node {
+            panel: Panel::Contents,
+            node: 2,
+        }),
+    );
+
+    assert_eq!(state.focus(), Panel::Contents);
+    assert_eq!(state.contents.plan_node(), Some(2));
+    let Some(Overlay::Inspect(inspector)) = &state.overlay else {
+        panic!("the details open, not {:?}", state.overlay);
+    };
+    let Inspected::Row { values, .. } = inspector.inspected() else {
+        panic!("a row is inspected");
+    };
+    assert_eq!(values[0], Value::Text("Hash".to_owned()));
+}
+
+#[test]
+fn a_click_on_a_box_from_a_graph_no_longer_drawn_opens_nothing() {
+    let mut state = graphed();
+    press(&mut state, Key::Char('t'));
+
+    point(
+        &mut state,
+        Pointer::Click(Click::Node {
+            panel: Panel::Contents,
+            node: 2,
+        }),
+    );
+
+    assert!(state.overlay.is_none());
+    assert_eq!(state.contents.plan_node(), Some(0));
+}
+
+#[test]
+fn the_wheel_pans_the_graph_and_stops_at_its_edges() {
+    let mut state = graphed();
+    assert_eq!(state.contents.pan, crate::plan::Pan::ORIGIN);
+
+    roll_graph(&mut state, Wheel::Down);
+    assert_eq!(state.contents.pan.top, WHEEL_ROWS);
+    for _ in 0..5 {
+        roll_graph(&mut state, Wheel::Down);
+    }
+    assert_eq!(
+        state.contents.pan.top,
+        11 - 5,
+        "the last line sits at the bottom"
+    );
+
+    roll_graph(&mut state, Wheel::Right);
+    assert!(state.contents.pan.left > 0);
+    for _ in 0..50 {
+        roll_graph(&mut state, Wheel::Right);
+    }
+    let width = crate::plan::Layout::of(state.contents.plan().expect("a plan")).width;
+    assert_eq!(state.contents.pan.left, width - 20);
+
+    for _ in 0..50 {
+        roll_graph(&mut state, Wheel::Left);
+        roll_graph(&mut state, Wheel::Up);
+    }
+    assert_eq!(state.contents.pan, crate::plan::Pan::ORIGIN);
+    assert_eq!(state.contents.plan_node(), Some(0), "the selection stays");
+}
+
+#[test]
+fn a_key_after_the_wheel_brings_the_selection_back_into_view() {
+    let mut state = graphed();
+    for _ in 0..5 {
+        roll_graph(&mut state, Wheel::Down);
+    }
+    assert!(!in_view(&state, 1), "the wheel left the selection behind");
+
+    press(&mut state, Key::Char('l'));
+
+    assert_eq!(state.contents.plan_node(), Some(1));
+    assert!(in_view(&state, 1), "{:?}", state.contents.pan);
+}
+
+#[test]
+fn opening_the_graph_on_a_deep_node_brings_it_into_view() {
+    let mut state = graphed();
+    press(&mut state, Key::Char('t'));
+    press(&mut state, Key::Char('G'));
+    assert_eq!(state.contents.plan_node(), Some(3));
+
+    press(&mut state, Key::Char('t'));
+
+    assert!(in_view(&state, 3), "{:?}", state.contents.pan);
 }

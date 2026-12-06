@@ -324,8 +324,9 @@ fn graph(state: &State) -> PanelBody {
     );
 
     PanelBody::Graph {
-        selected: selected.and_then(|node| graph.boxes.get(node).copied()),
         lines: graph.lines,
+        boxes: graph.boxes,
+        pan: state.contents.pan,
         veil: graph.veil,
     }
 }

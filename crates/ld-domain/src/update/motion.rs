@@ -7,6 +7,7 @@ use crate::geometry::Geometry;
 use crate::grid::{self, ColumnScroll};
 use crate::overlay::Overlay;
 use crate::panel::Panel;
+use crate::plan::{Layout, Room};
 use crate::queries::{QueriesTab, SqlMode};
 use crate::state::State;
 use crate::viewport::{Cursor, Scroll};
@@ -385,6 +386,45 @@ pub(super) fn follow_grid_columns(state: &mut State) {
     columns.follow(column, &widths, available);
 
     state.contents.column_scroll = columns;
+}
+
+/// `None` unless the graph is up and the panel has been measured.
+pub(super) fn graph_room(state: &State) -> Option<(Layout, Room)> {
+    let plan = state
+        .contents
+        .plan()
+        .filter(|_| state.contents.shows_graph())?;
+    let room = Room {
+        width: state.geometry.grid_width(),
+        height: state.geometry.height(Panel::Contents),
+    };
+    (room.width > 0 && room.height > 0).then(|| (Layout::of(plan), room))
+}
+
+/// The node the graph shows selected, `None` while the graph is down: opening
+/// it brings the selection into view.
+pub(super) fn graph_node(state: &State) -> Option<usize> {
+    state
+        .contents
+        .shows_graph()
+        .then(|| state.contents.plan_node())
+        .flatten()
+}
+
+/// Only a moved selection pulls the view, so a wheel's view stays put until a
+/// key or a click moves it.
+pub(super) fn follow_graph(state: &mut State, before: Option<usize>) {
+    let Some((layout, room)) = graph_room(state) else {
+        return;
+    };
+    let mut pan = state.contents.pan;
+    pan.clamp_to(&layout, room);
+    if let Some(node) = graph_node(state).filter(|&node| Some(node) != before)
+        && let Some(&placed) = layout.boxes.get(node)
+    {
+        pan.follow(placed, room);
+    }
+    state.contents.pan = pan;
 }
 
 pub(super) fn tree_rows(state: &State) -> usize {

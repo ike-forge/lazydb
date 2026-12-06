@@ -801,3 +801,28 @@ fn a_click_outside_the_modal_closes_it() {
     assert!(effects.is_empty());
     assert!(dropping(&state).is_none());
 }
+
+#[test]
+fn a_sideways_wheel_over_a_grid_reveals_the_next_columns_as_l_does() {
+    let mut state = showing_columns(12);
+    state.geometry = Geometry::new([5, 5, 5, 1], 0, 0).with_grid_width(20);
+    update(&mut state, Msg::Resized);
+    assert_eq!(state.contents.column_scroll.first(), 0);
+
+    roll(&mut state, Panel::Contents, Wheel::Right);
+    let first = state.contents.column_scroll.first();
+    assert!(first > 0, "a column came into view");
+
+    roll(&mut state, Panel::Contents, Wheel::Left);
+    assert!(state.contents.column_scroll.first() < first);
+}
+
+#[test]
+fn a_sideways_wheel_over_a_list_is_inert() {
+    let mut state = scrolling_rows(40);
+    let before = state.clone();
+
+    roll(&mut state, Panel::Objects, Wheel::Right);
+
+    assert_eq!(state.tables, before.tables);
+}
