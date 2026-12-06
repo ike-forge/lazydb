@@ -47,7 +47,8 @@ fn spawn_ticker(tx: mpsc::UnboundedSender<Incoming>) {
     });
 }
 
-/// Frames only while a slide runs: idle, the loop wakes for input and ticks.
+/// Frames only while something moves: idle, the loop wakes for input and
+/// ticks.
 async fn next(
     rx: &mut mpsc::UnboundedReceiver<Incoming>,
     frames: &mut tokio::time::Interval,
@@ -210,13 +211,13 @@ async fn run(
     loop {
         let incoming = if let Some(incoming) = carried.take() {
             incoming
-        } else if let Some(incoming) = next(&mut rx, &mut frames, state.slide.is_some()).await {
+        } else if let Some(incoming) = next(&mut rx, &mut frames, state.animating()).await {
             incoming
         } else {
             break;
         };
 
-        let sliding = state.slide.is_some();
+        let sliding = state.animating();
         let mut batch = Some(incoming);
         while let Some(incoming) = batch {
             if let Some(msg) = resolve(incoming, &map) {
@@ -253,7 +254,7 @@ async fn run(
         }
 
         // An idle interval would fire at once and skip the slide's first frame.
-        if state.slide.is_some() && !sliding {
+        if state.animating() && !sliding {
             frames.reset();
         }
 

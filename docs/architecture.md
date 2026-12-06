@@ -41,8 +41,10 @@ edge, messages batched per frame. Unchanged from LazyCassandra
 architecture.md §3.
 
 Queries slides to and from its focused height over `transition_ms`, counted in
-`Msg::Frame`s that `ld-app` sends every 16 ms only while a slide runs, so the
-domain still reads no clock.
+`Msg::Frame`s that `ld-app` sends every 16 ms only while `State::animating`
+says something moves, so the domain still reads no clock. The plan graph
+moves too while it is shown and no modal covers it, unless `animations =
+false`.
 
 ## 4. The shared model
 
@@ -158,6 +160,13 @@ posture answers first: a write on a read-only connection is refused and
 never asked about. Otherwise a modal asks every time, read or write, and an
 analyzed write is not rolled back. Actual rows and time are summed over
 loops; once analyzed, a node's share is of time rather than cost.
+
+The graph counts its own frames from when it opened or a new plan landed
+(`plan/flow.rs`, `Clock`). Boxes appear deepest level first and fade in;
+an edge is as heavy as the rows it carries (light under 100, heavy under
+10 000, double past), and dots move along it from child to parent, denser
+with more rows and absent where none flowed. A box of 20% or more pulses
+once a second. Rows are what ran once analyzed, the estimate before.
 
 ## 7. Paging
 

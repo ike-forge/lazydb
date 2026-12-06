@@ -150,6 +150,16 @@ impl State {
             .map_or_else(Engine::default, ConnectionConfig::engine)
     }
 
+    /// Whether `ld-app` should send [`crate::update::Msg::Frame`]s. The graph
+    /// stops under a modal: nothing on it can be watched there.
+    #[must_use]
+    pub fn animating(&self) -> bool {
+        self.slide.is_some()
+            || (self.config.motion == crate::config::Motion::On
+                && self.contents.shows_graph()
+                && self.overlay.is_none())
+    }
+
     /// The safe default without a connection.
     #[must_use]
     pub const fn posture(&self) -> Posture {

@@ -38,7 +38,9 @@ pub struct ContentsPanel {
     /// is loaded.
     plan: Option<Plan>,
     /// Kept across plans, so a refresh stays in the view it was in.
-    pub plan_view: PlanView,
+    plan_view: PlanView,
+    /// Frames since the graph was last opened or redrawn from a new plan.
+    clock: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -121,6 +123,26 @@ impl ContentsPanel {
     #[must_use]
     pub const fn plan(&self) -> Option<&Plan> {
         self.plan.as_ref()
+    }
+
+    #[must_use]
+    pub const fn plan_view(&self) -> PlanView {
+        self.plan_view
+    }
+
+    /// Opening the graph replays its reveal.
+    pub const fn set_plan_view(&mut self, view: PlanView) {
+        self.plan_view = view;
+        self.clock = 0;
+    }
+
+    #[must_use]
+    pub const fn clock(&self) -> u32 {
+        self.clock
+    }
+
+    pub const fn tick(&mut self) {
+        self.clock = self.clock.wrapping_add(1);
     }
 
     #[must_use]

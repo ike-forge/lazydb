@@ -9,9 +9,9 @@ use ld_domain::config::{
     Background, CassandraTarget, CatalogQueries, ClientIdentity, ClipboardMb, Config,
     ConnectionConfig, ConnectionName, Consistency, Credential, Credentials, CustomTheme,
     Diagnostic, Discovery, DriverConfig, ExportConfig, GridConfig, HistoryConfig, HistoryLimit,
-    Icons, LogConfig, MaxColumnWidth, Millis, Mouse, Origin, OutOfRange, PageRows, PageSize,
-    PanelRatios, PostgresTarget, Rgb, Span, SslMode, Target, Tls, TlsSettings, TransitionMs, Trust,
-    Verification,
+    Icons, LogConfig, MaxColumnWidth, Millis, Motion, Mouse, Origin, OutOfRange, PageRows,
+    PageSize, PanelRatios, PostgresTarget, Rgb, Span, SslMode, Target, Tls, TlsSettings,
+    TransitionMs, Trust, Verification,
 };
 use ld_domain::posture::Posture;
 use ld_domain::style::Severity;
@@ -122,6 +122,9 @@ pub(crate) fn validate(merged: Layer) -> (Config, Vec<Diagnostic>) {
         background: background(merged.background, &mut report),
         icons: merged.icons.map_or_else(Default::default, bool_to_icons),
         mouse: merged.mouse.map_or_else(Default::default, bool_to_mouse),
+        motion: merged
+            .animations
+            .map_or_else(Default::default, bool_to_motion),
         transition: merged
             .transition_ms
             .and_then(|value| {
@@ -841,6 +844,10 @@ fn default_connection(
         format!("default_connection `{}` is not defined", located.value),
     );
     None
+}
+
+fn bool_to_motion(value: bool) -> Motion {
+    if value { Motion::On } else { Motion::Off }
 }
 
 fn bool_to_icons(value: bool) -> Icons {

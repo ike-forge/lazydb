@@ -232,6 +232,14 @@ pub enum Icons {
     Off,
 }
 
+/// Off stills the plan graph; the Queries slide answers to `transition_ms`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Motion {
+    #[default]
+    On,
+    Off,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mouse {
     #[default]
@@ -589,6 +597,7 @@ pub struct Config {
     pub background: Background,
     pub icons: Icons,
     pub mouse: Mouse,
+    pub motion: Motion,
     /// How long Queries takes to open or close; zero is instant.
     pub transition: TransitionMs,
     pub layout: PanelRatios,

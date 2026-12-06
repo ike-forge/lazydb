@@ -227,7 +227,14 @@ fn graph(state: &State) -> PanelBody {
         return PanelBody::Blank;
     };
     let selected = state.contents.plan_node();
-    let graph = crate::plan::Graph::draw(plan, selected.unwrap_or(usize::MAX));
+    let graph = crate::plan::Graph::draw(
+        plan,
+        selected.unwrap_or(usize::MAX),
+        match state.config.motion {
+            crate::config::Motion::On => crate::plan::Clock::At(state.contents.clock()),
+            crate::config::Motion::Off => crate::plan::Clock::Still,
+        },
+    );
 
     PanelBody::Graph {
         selected: selected.and_then(|node| graph.boxes.get(node).copied()),

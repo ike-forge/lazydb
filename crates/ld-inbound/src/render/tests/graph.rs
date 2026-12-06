@@ -42,7 +42,9 @@ fn graphed() -> State {
         MaxColumnWidth::default(),
         QueryId::next,
     );
-    state.contents.plan_view = PlanView::Graph;
+    state.contents.set_plan_view(PlanView::Graph);
+    // Settled: frame 0 of the reveal shows only the leaves.
+    state.config.motion = ld_domain::config::Motion::Off;
     state.focus_on(Panel::Contents);
     state.contents.zoom = Zoom::Results;
     state
@@ -58,13 +60,13 @@ fn a_zoomed_plan_draws_its_graph() {
         [
             "│╭────────────────╮   ╭──────────────╮                               │",
             "││ Hash Left Join │   │ Seq Scan     │                               │",
-            "││                │◄┬─┤ on orders o  │                               │",
-            "││ 10 rows    10% │ │ │ 100 rows 60% │                               │",
-            "│╰────────────────╯ │ ╰──────────────╯                               │",
-            "│                   │                                                │",
-            "│                   │ ╭──────────────╮   ╭───────────────────────────│",
-            "│                   │ │ Hash         │   │ Index Scan                │",
-            "│                   └─┤              │◄──┤ using customers_pkey on cu│",
+            "││                │◄┳━┥ on orders o  │                               │",
+            "││ 10 rows    10% │ ┃ │ 100 rows 60% │                               │",
+            "│╰────────────────╯ ┃ ╰──────────────╯                               │",
+            "│                   ┃                                                │",
+            "│                   ┃ ╭──────────────╮   ╭───────────────────────────│",
+            "│                   ┃ │ Hash         │   │ Index Scan                │",
+            "│                   ┗─┤              │◄──┤ using customers_pkey on cu│",
             "│                     │ 10 rows   0% │   │ 10 rows                   │",
             "│                     ╰──────────────╯   ╰───────────────────────────│",
         ],
@@ -80,10 +82,25 @@ fn selecting_a_node_past_the_edge_scrolls_it_whole_into_view() {
     let buffer = draw_state(70, 14, &state);
     assert_eq!(
         row(&buffer, 7),
-        "│             │ ╭──────────────╮   ╭────────────────────────────────╮│"
+        "│             ┃ ╭──────────────╮   ╭────────────────────────────────╮│"
     );
     assert_eq!(
         row(&buffer, 9),
-        "│             └─┤              │◄──┤ using customers_pkey on custo… ││"
+        "│             ┗─┤              │◄──┤ using customers_pkey on custo… ││"
     );
+}
+
+#[test]
+fn a_moving_graph_draws_rows_flowing_once_revealed() {
+    let mut state = graphed();
+    state.config.motion = ld_domain::config::Motion::On;
+    for _ in 0..ld_domain::plan::REVEAL_FRAMES * 2 {
+        state.contents.tick();
+    }
+
+    let buffer = draw_state(70, 14, &state);
+    let drawn: String = (0..14).map(|y| row(&buffer, y)).collect();
+
+    assert!(drawn.contains('•'), "{drawn}");
+    assert!(drawn.contains("Hash Left Join"), "the root is revealed");
 }

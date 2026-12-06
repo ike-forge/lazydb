@@ -23,6 +23,8 @@
 
 # transition_ms = 200          # 0..=1000; how long the Queries panel takes
 #                               # to open or close. 0 is instant.
+# animations = true             # false stills the plan graph: no reveal,
+#                               # pulse or rows flowing.
 
 # ── input ─────────────────────────────────────────────────────
 # mouse = true

@@ -52,6 +52,7 @@ pub(crate) struct Layer {
     pub(crate) background: Option<Located<String>>,
     pub(crate) icons: Option<bool>,
     pub(crate) mouse: Option<bool>,
+    pub(crate) animations: Option<bool>,
     pub(crate) transition_ms: Option<Located<u16>>,
     pub(crate) default_connection: Option<Located<String>>,
     pub(crate) layout: Option<LayoutLayer>,

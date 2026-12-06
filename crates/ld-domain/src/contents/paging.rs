@@ -291,6 +291,8 @@ impl ContentsPanel {
                 Ok(plan) => {
                     let page = plan.page();
                     self.plan = Some(plan);
+                    // A new plan in the graph reveals itself again.
+                    self.clock = 0;
                     page
                 }
                 Err(error) => {

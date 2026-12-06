@@ -104,6 +104,7 @@ mod tests {
         assert_eq!(config.background, default.background, "{mismatch}");
         assert_eq!(config.icons, default.icons, "{mismatch}");
         assert_eq!(config.mouse, default.mouse, "{mismatch}");
+        assert_eq!(config.motion, default.motion, "{mismatch}");
         assert_eq!(config.transition, default.transition, "{mismatch}");
         assert_eq!(config.layout, default.layout, "{mismatch}");
         assert_eq!(config.grid, default.grid, "{mismatch}");
@@ -126,6 +127,7 @@ mod tests {
         "icons",
         "mouse",
         "transition_ms",
+        "animations",
         "default_connection",
         "[layout]",
         "sidebar",

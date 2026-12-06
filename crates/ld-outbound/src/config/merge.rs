@@ -18,6 +18,7 @@ pub(crate) fn merge(layers: Vec<Layer>) -> (Layer, Vec<Diagnostic>) {
         merged.background = layer.background.or(merged.background);
         merged.icons = layer.icons.or(merged.icons);
         merged.mouse = layer.mouse.or(merged.mouse);
+        merged.animations = layer.animations.or(merged.animations);
         merged.transition_ms = layer.transition_ms.or(merged.transition_ms);
         merged.default_connection = layer.default_connection.or(merged.default_connection);
         merged.layout = merge_layout(merged.layout, layer.layout);

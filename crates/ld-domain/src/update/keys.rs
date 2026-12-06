@@ -176,10 +176,12 @@ pub(super) fn panel_key(state: &mut State, key: Key) -> Vec<Effect> {
             state.contents.set_filter(column_of(state), None);
         }
         Key::Char('t') if state.focus() == Panel::Contents && state.contents.plan().is_some() => {
-            state.contents.plan_view = match state.contents.plan_view {
-                PlanView::Tree => PlanView::Graph,
-                PlanView::Graph => PlanView::Tree,
-            };
+            state
+                .contents
+                .set_plan_view(match state.contents.plan_view() {
+                    PlanView::Tree => PlanView::Graph,
+                    PlanView::Graph => PlanView::Tree,
+                });
         }
         Key::Char('a') if state.focus() == Panel::Contents && state.contents.plan().is_some() => {
             open_analyze(state);

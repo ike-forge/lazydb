@@ -420,7 +420,7 @@ fn live(state: &State, binding: &Binding) -> bool {
 }
 
 fn offers_view(state: &State, binding: &Binding) -> bool {
-    let shown = match (state.contents.plan(), state.contents.plan_view) {
+    let shown = match (state.contents.plan(), state.contents.plan_view()) {
         (None, _) => None,
         (Some(_), PlanView::Tree) => Some(GRAPH),
         (Some(_), PlanView::Graph) => Some(TREE),

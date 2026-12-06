@@ -168,7 +168,7 @@ fn t_toggles_the_plan_between_its_tree_and_its_graph() {
     assert!(graph_selected(&state).is_some(), "the root is selected");
 
     press(&mut state, Key::Char('t'));
-    assert_eq!(state.contents.plan_view, crate::contents::PlanView::Tree);
+    assert_eq!(state.contents.plan_view(), crate::contents::PlanView::Tree);
 }
 
 #[test]
@@ -295,4 +295,37 @@ fn a_write_on_a_writable_connection_is_asked_about_as_one() {
         &state.overlay,
         Some(Overlay::Analyze(prompt)) if prompt.writes
     ));
+}
+
+#[test]
+fn the_graph_asks_for_frames_until_it_is_left_or_covered() {
+    let mut state = planned();
+    // `ctrl-p` left Queries, whose slide is not this test's.
+    state.slide = None;
+    assert!(!state.animating(), "the tree does not move");
+
+    press(&mut state, Key::Char('t'));
+    assert!(state.animating());
+    update(&mut state, Msg::Frame);
+    update(&mut state, Msg::Frame);
+    assert_eq!(state.contents.clock(), 2);
+
+    press(&mut state, Key::Char('a'));
+    assert!(!state.animating(), "a modal covers it");
+    press(&mut state, Key::Char('n'));
+
+    state.config.motion = crate::config::Motion::Off;
+    assert!(!state.animating());
+}
+
+#[test]
+fn reopening_the_graph_replays_its_reveal() {
+    let mut state = planned();
+    press(&mut state, Key::Char('t'));
+    update(&mut state, Msg::Frame);
+
+    press(&mut state, Key::Char('t'));
+    press(&mut state, Key::Char('t'));
+
+    assert_eq!(state.contents.clock(), 0);
 }

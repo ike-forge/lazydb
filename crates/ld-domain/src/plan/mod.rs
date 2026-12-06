@@ -1,9 +1,10 @@
 //! How the server would run a statement: `ctrl-p` asks, the Results panel
 //! draws the answer as a tree of nodes, one row each.
 
+mod flow;
 mod graph;
 
-pub use graph::{BOX_H, Graph, Placed};
+pub use graph::{BOX_H, Clock, Graph, Placed, REVEAL_FRAMES};
 
 use serde::Deserialize;
 

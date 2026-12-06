@@ -350,6 +350,9 @@ fn apply(state: &mut State, msg: Msg) -> Vec<Effect> {
             {
                 state.slide = None;
             }
+            if state.animating() {
+                state.contents.tick();
+            }
             state.mark_dirty();
             Vec::new()
         }

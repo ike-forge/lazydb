@@ -4,6 +4,7 @@
 
 use crate::style::{Segment, Severity, Token};
 
+use super::flow::{self, Family};
 use super::{Node, Plan};
 
 /// Borders and three lines: operation, detail, rows and cost share.
@@ -29,12 +30,50 @@ pub struct Graph {
     pub boxes: Vec<Placed>,
 }
 
-type Cell = (char, Option<Token>);
+pub(super) type Cell = (char, Option<Token>);
+
+/// Frames since the graph opened; `Still` draws it settled and unmoving.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Clock {
+    Still,
+    At(u32),
+}
+
+/// The whole reveal, deepest level first, about half a second at 60 fps.
+pub const REVEAL_FRAMES: u32 = 30;
+/// How long a box stays faint after it appears.
+const FADE_FRAMES: u32 = 6;
+/// A hot box's border is lit for this many frames, then dark as long.
+const PULSE_FRAMES: u32 = 30;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shown {
+    Hidden,
+    Fading,
+    Whole,
+}
+
+/// Leaves appear first: rows start there.
+fn shown(depth: usize, deepest: usize, clock: Clock) -> Shown {
+    let Clock::At(frame) = clock else {
+        return Shown::Whole;
+    };
+    let levels = u32::try_from(deepest + 1).unwrap_or(u32::MAX);
+    let step = (REVEAL_FRAMES / levels).max(1);
+    let from_bottom = u32::try_from(deepest - depth).unwrap_or(u32::MAX);
+    let appears = from_bottom.saturating_mul(step);
+
+    match frame.checked_sub(appears) {
+        None => Shown::Hidden,
+        Some(since) if since < FADE_FRAMES => Shown::Fading,
+        Some(_) => Shown::Whole,
+    }
+}
 
 impl Graph {
     /// `selected` is a [`Plan::flat`] index; out of range selects nothing.
     #[must_use]
-    pub fn draw(plan: &Plan, selected: usize) -> Self {
+    pub fn draw(plan: &Plan, selected: usize, clock: Clock) -> Self {
         let flat = plan.flat();
         let texts: Vec<Texts> = flat
             .iter()
@@ -70,20 +109,34 @@ impl Graph {
         let width = lefts.last().copied().unwrap_or(0) + columns.last().copied().unwrap_or(0);
         let mut canvas = vec![vec![(' ', None); width]; bottom.saturating_sub(1)];
 
+        let deepest = depth - 1;
         for (index, entry) in flat.iter().enumerate() {
+            let seen = shown(entry.depth, deepest, clock);
+            if seen == Shown::Hidden {
+                continue;
+            }
             let children: Vec<usize> = (index + 1..flat.len())
                 .filter(|&child| flat[child].parent == Some(index))
                 .collect();
             if !children.is_empty() {
-                edges(
+                let placed: Vec<Placed> = children.iter().map(|&child| boxes[child]).collect();
+                let rows: Vec<u64> = children
+                    .iter()
+                    .map(|&child| flowed(flat[child].node))
+                    .collect();
+                flow::draw(
                     &mut canvas,
-                    boxes[index],
-                    &children,
-                    &boxes,
-                    lefts[entry.depth + 1],
+                    &Family {
+                        parent: boxes[index],
+                        children: &placed,
+                        rows: &rows,
+                        column: lefts[entry.depth + 1],
+                    },
+                    clock,
                 );
             }
-            framed(&mut canvas, boxes[index], &texts[index], index == selected);
+            let look = Look::of(&texts[index], index == selected, seen, clock);
+            framed(&mut canvas, boxes[index], &texts[index], look);
         }
 
         Self {
@@ -151,12 +204,49 @@ impl Texts {
     }
 }
 
-fn framed(canvas: &mut [Vec<Cell>], at: Placed, texts: &Texts, selected: bool) {
-    let border = Some(if selected {
-        Token::Focused
-    } else {
-        Token::Muted
-    });
+/// What a node sent its parent: what ran, once analyzed.
+fn flowed(node: &Node) -> u64 {
+    node.actual.map_or(node.rows, |actual| whole(actual.rows))
+}
+
+/// A box's tokens at this frame.
+#[derive(Clone, Copy)]
+struct Look {
+    border: Option<Token>,
+    /// Every text token, `None` for the texts' own.
+    faint: bool,
+}
+
+impl Look {
+    fn of(texts: &Texts, selected: bool, seen: Shown, clock: Clock) -> Self {
+        let lit = match clock {
+            Clock::Still => false,
+            Clock::At(frame) => (frame / PULSE_FRAMES).is_multiple_of(2),
+        };
+        let border = match (selected, texts.heat) {
+            (true, _) => Token::Focused,
+            (false, Some(heat)) if lit => heat,
+            (false, _) => Token::Muted,
+        };
+        let faint = seen == Shown::Fading;
+
+        Self {
+            border: Some(if faint { Token::Faint } else { border }),
+            faint,
+        }
+    }
+
+    const fn text(self, token: Option<Token>) -> Option<Token> {
+        if self.faint {
+            Some(Token::Faint)
+        } else {
+            token
+        }
+    }
+}
+
+fn framed(canvas: &mut [Vec<Cell>], at: Placed, texts: &Texts, look: Look) {
+    let border = look.border;
     let (left, right) = (at.x, at.x + at.width - 1);
     let (top, bottom) = (at.y, at.y + BOX_H - 1);
 
@@ -164,7 +254,7 @@ fn framed(canvas: &mut [Vec<Cell>], at: Placed, texts: &Texts, selected: bool) {
     canvas[bottom][left + 1..right].fill(('─', border));
     for line in &mut canvas[top + 1..bottom] {
         // An edge may already have marked where it meets the border.
-        if line[left].0 != '┤' {
+        if !flow::is_entry(line[left].0) {
             line[left] = ('│', border);
         }
         line[right] = ('│', border);
@@ -180,56 +270,30 @@ fn framed(canvas: &mut [Vec<Cell>], at: Placed, texts: &Texts, selected: bool) {
         top + 1,
         left + 2,
         &cut(&texts.operation, inner),
-        texts.heat,
+        look.text(texts.heat),
     );
     write(
         canvas,
         top + 2,
         left + 2,
         &cut(&texts.detail, inner),
-        Some(Token::Muted),
+        look.text(Some(Token::Muted)),
     );
     let rows = cut(&texts.rows, inner.saturating_sub(texts.share.len() + 1));
-    write(canvas, top + 3, left + 2, &rows, Some(Token::Muted));
+    write(
+        canvas,
+        top + 3,
+        left + 2,
+        &rows,
+        look.text(Some(Token::Muted)),
+    );
     write(
         canvas,
         top + 3,
         right - 1 - texts.share.len(),
         &texts.share,
-        texts.heat,
+        look.text(texts.heat),
     );
-}
-
-/// From the parent's right border to each child's left one, through a trunk
-/// just left of the children's column.
-fn edges(
-    canvas: &mut [Vec<Cell>],
-    parent: Placed,
-    children: &[usize],
-    boxes: &[Placed],
-    column: usize,
-) {
-    let edge = Some(Token::Muted);
-    let trunk = column - 2;
-    let rows: Vec<usize> = children.iter().map(|&child| boxes[child].y + 2).collect();
-    let (first, last) = (rows[0], rows[rows.len() - 1]);
-
-    canvas[first][parent.x + parent.width] = ('◄', edge);
-    canvas[first][parent.x + parent.width + 1..column].fill(('─', edge));
-    for line in canvas.iter_mut().take(last).skip(first + 1) {
-        line[trunk] = ('│', edge);
-    }
-    for (at, &row) in rows.iter().enumerate() {
-        let joint = match (at, at + 1 == rows.len()) {
-            (0, true) => '─',
-            (0, false) => '┬',
-            (_, true) => '└',
-            (_, false) => '├',
-        };
-        canvas[row][trunk] = (joint, edge);
-        canvas[row][trunk + 1..column].fill(('─', edge));
-        canvas[row][column] = ('┤', edge);
-    }
 }
 
 fn rows(count: u64) -> String {
@@ -340,7 +404,7 @@ mod tests {
 
     #[test]
     fn a_join_draws_left_to_right_with_its_first_child_level() {
-        let graph = Graph::draw(&join(), 0);
+        let graph = Graph::draw(&join(), 0, Clock::Still);
 
         assert_eq!(
             text(&graph),
@@ -362,7 +426,7 @@ mod tests {
 
     #[test]
     fn boxes_are_placed_in_depth_first_order() {
-        let graph = Graph::draw(&join(), 0);
+        let graph = Graph::draw(&join(), 0, Clock::Still);
 
         assert_eq!(
             graph.boxes,
@@ -393,7 +457,7 @@ mod tests {
 
     #[test]
     fn the_costliest_node_runs_hot_and_the_selected_one_is_framed() {
-        let graph = Graph::draw(&join(), 1);
+        let graph = Graph::draw(&join(), 1, Clock::Still);
 
         let tokens_of = |text: &str| -> Vec<Option<Token>> {
             graph
@@ -425,7 +489,7 @@ mod tests {
             ),
         };
 
-        let graph = Graph::draw(&plan, 0);
+        let graph = Graph::draw(&plan, 0, Clock::Still);
 
         assert_eq!(graph.boxes[0].width, MAX_INNER + 4);
         assert!(text(&graph)[2].contains("…"), "{:?}", text(&graph));
@@ -456,9 +520,101 @@ mod analyzed {
             },
         };
 
-        let graph = Graph::draw(&plan, 0);
+        let graph = Graph::draw(&plan, 0, Clock::Still);
 
         let third: String = graph.lines[3].iter().map(|s| s.text.as_str()).collect();
         assert_eq!(third, "│ 1204 rows · 12.3 ms 100% │");
+    }
+}
+
+#[cfg(test)]
+mod motion {
+    use super::*;
+
+    fn leaf(operation: &str, total: f64) -> Node {
+        Node {
+            operation: operation.to_owned(),
+            detail: None,
+            startup_cost: 0.0,
+            total_cost: total,
+            rows: 10,
+            width: 4,
+            actual: None,
+            children: Vec::new(),
+        }
+    }
+
+    fn chain() -> Plan {
+        Plan {
+            root: Node {
+                children: vec![leaf("Seq Scan", 90.0)],
+                ..leaf("Limit", 100.0)
+            },
+        }
+    }
+
+    fn drawn(graph: &Graph) -> String {
+        graph
+            .lines
+            .iter()
+            .flatten()
+            .map(|segment| segment.text.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn the_leaves_appear_before_the_root() {
+        let first = Graph::draw(&chain(), 0, Clock::At(0));
+        assert!(drawn(&first).contains("Seq Scan"));
+        assert!(!drawn(&first).contains("Limit"), "{}", drawn(&first));
+
+        let settled = Graph::draw(&chain(), 0, Clock::At(REVEAL_FRAMES));
+        assert!(drawn(&settled).contains("Limit"));
+    }
+
+    #[test]
+    fn a_box_fades_in_before_it_takes_its_colours() {
+        let appearing = Graph::draw(&chain(), 0, Clock::At(0));
+
+        assert!(
+            appearing
+                .lines
+                .iter()
+                .flatten()
+                .filter(|segment| segment.text.contains("Seq Scan"))
+                .all(|segment| segment.token == Some(Token::Faint))
+        );
+    }
+
+    #[test]
+    fn a_hot_box_pulses_and_a_cool_one_does_not() {
+        let border_of = |frame| {
+            Graph::draw(&chain(), usize::MAX, Clock::At(frame)).lines[0]
+                .iter()
+                .map(|segment| segment.token)
+                .collect::<Vec<_>>()
+        };
+        let lit = border_of(REVEAL_FRAMES * 4);
+        let dark = border_of(REVEAL_FRAMES * 4 + PULSE_FRAMES);
+
+        assert!(
+            lit.contains(&Some(Token::Severity(Severity::Danger))),
+            "{lit:?}"
+        );
+        assert!(
+            !dark.contains(&Some(Token::Severity(Severity::Danger))),
+            "{dark:?}"
+        );
+        assert!(
+            lit.contains(&Some(Token::Muted)) && dark.contains(&Some(Token::Muted)),
+            "the 10% root stays muted throughout"
+        );
+    }
+
+    #[test]
+    fn still_draws_the_settled_graph_without_dots() {
+        let still = drawn(&Graph::draw(&chain(), 0, Clock::Still));
+
+        assert!(still.contains("Limit") && !still.contains('•'));
     }
 }
