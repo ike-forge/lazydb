@@ -163,7 +163,8 @@ same posture check and modal. Actual rows and time are summed over
 loops; once analyzed, a node's share is of time rather than cost.
 
 The graph counts its own frames from when it opened or a new plan landed
-(`plan/flow.rs`, `Clock`). Boxes appear deepest level first and fade in;
+(`plan/flow.rs`, `Clock`). Boxes appear a level at a time, left to right,
+over a second per ten levels (one to five), and fade in;
 an edge is as heavy as the rows it carries (light under 100, heavy under
 10 000, double past), and dots move along it from child to parent, denser
 with more rows and absent where none flowed. A box of 20% or more pulses

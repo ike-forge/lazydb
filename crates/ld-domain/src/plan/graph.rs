@@ -42,10 +42,15 @@ pub enum Clock {
     Running(u32),
 }
 
-/// The whole reveal, deepest level first, about half a second at 60 fps.
-pub const REVEAL_FRAMES: u32 = 30;
-/// How long a box stays faint after it appears.
-const FADE_FRAMES: u32 = 6;
+const FRAMES_PER_SECOND: u32 = 1000 / crate::slide::FRAME_MS as u32;
+/// A second per ten levels, from one to five.
+const LEVELS_PER_SECOND: u32 = 10;
+const MAX_REVEAL_SECONDS: u32 = 5;
+/// A level stays faint for its share of the reveal, within these.
+const MIN_FADE: u32 = FRAMES_PER_SECOND / 5;
+const MAX_FADE: u32 = FRAMES_PER_SECOND / 2;
+/// Past this frame any plan is wholly revealed.
+pub const SETTLED_FRAMES: u32 = MAX_REVEAL_SECONDS * FRAMES_PER_SECOND + MAX_FADE;
 /// A hot box's border is lit for this many frames, then dark as long.
 const PULSE_FRAMES: u32 = 30;
 
@@ -56,20 +61,24 @@ enum Shown {
     Whole,
 }
 
-/// Leaves appear first: rows start there.
-fn shown(depth: usize, deepest: usize, clock: Clock) -> Shown {
+/// Left to right, a level at a time, as the graph reads.
+fn shown(depth: usize, levels: usize, clock: Clock) -> Shown {
     let Clock::At(frame) = clock else {
         // A running plan was on screen already.
         return Shown::Whole;
     };
-    let levels = u32::try_from(deepest + 1).unwrap_or(u32::MAX);
-    let step = (REVEAL_FRAMES / levels).max(1);
-    let from_bottom = u32::try_from(deepest - depth).unwrap_or(u32::MAX);
-    let appears = from_bottom.saturating_mul(step);
+    let levels = u32::try_from(levels).unwrap_or(u32::MAX).max(1);
+    let depth = u32::try_from(depth).unwrap_or(u32::MAX);
+    let seconds = levels
+        .div_ceil(LEVELS_PER_SECOND)
+        .clamp(1, MAX_REVEAL_SECONDS);
+    let total = seconds * FRAMES_PER_SECOND;
+    let appears = depth.saturating_mul(total) / levels;
+    let fade = (total / levels).clamp(MIN_FADE, MAX_FADE);
 
     match frame.checked_sub(appears) {
         None => Shown::Hidden,
-        Some(since) if since < FADE_FRAMES => Shown::Fading,
+        Some(since) if since < fade => Shown::Fading,
         Some(_) => Shown::Whole,
     }
 }
@@ -113,16 +122,16 @@ impl Graph {
         let width = lefts.last().copied().unwrap_or(0) + columns.last().copied().unwrap_or(0);
         let mut canvas = vec![vec![(' ', None); width]; bottom.saturating_sub(1)];
 
-        let deepest = depth - 1;
         for (index, entry) in flat.iter().enumerate() {
-            let seen = shown(entry.depth, deepest, clock);
+            let seen = shown(entry.depth, depth, clock);
             if seen == Shown::Hidden {
                 continue;
             }
             let children: Vec<usize> = (index + 1..flat.len())
                 .filter(|&child| flat[child].parent == Some(index))
                 .collect();
-            if !children.is_empty() {
+            // An edge waits for the boxes it points from.
+            if !children.is_empty() && shown(entry.depth + 1, depth, clock) != Shown::Hidden {
                 let placed: Vec<Placed> = children.iter().map(|&child| boxes[child]).collect();
                 let rows: Vec<u64> = children
                     .iter()
@@ -579,13 +588,27 @@ mod motion {
     }
 
     #[test]
-    fn the_leaves_appear_before_the_root() {
+    fn the_root_appears_before_its_children() {
         let first = Graph::draw(&chain(), 0, Clock::At(0));
-        assert!(drawn(&first).contains("Seq Scan"));
-        assert!(!drawn(&first).contains("Limit"), "{}", drawn(&first));
+        assert!(drawn(&first).contains("Limit"));
+        assert!(!drawn(&first).contains("Seq Scan"), "{}", drawn(&first));
+        assert!(!drawn(&first).contains('◄'), "no edge into nothing");
 
-        let settled = Graph::draw(&chain(), 0, Clock::At(REVEAL_FRAMES));
-        assert!(drawn(&settled).contains("Limit"));
+        let settled = Graph::draw(&chain(), 0, Clock::At(SETTLED_FRAMES));
+        assert!(drawn(&settled).contains("Seq Scan"));
+    }
+
+    #[test]
+    fn a_few_levels_take_a_second_and_many_take_at_most_five() {
+        let fps = FRAMES_PER_SECOND;
+        let last = |levels: usize, frame| shown(levels - 1, levels, Clock::At(frame));
+
+        assert_eq!(last(2, fps / 2 - 1), Shown::Hidden);
+        assert_ne!(last(2, fps / 2), Shown::Hidden);
+        assert_eq!(last(15, fps * 2 * 14 / 15 - 1), Shown::Hidden);
+        assert_ne!(last(15, fps * 2 * 14 / 15), Shown::Hidden);
+        assert_eq!(last(80, 5 * fps), Shown::Fading);
+        assert_eq!(last(80, SETTLED_FRAMES), Shown::Whole);
     }
 
     #[test]
@@ -597,7 +620,7 @@ mod motion {
                 .lines
                 .iter()
                 .flatten()
-                .filter(|segment| segment.text.contains("Seq Scan"))
+                .filter(|segment| segment.text.contains("Limit"))
                 .all(|segment| segment.token == Some(Token::Faint))
         );
     }
@@ -610,8 +633,9 @@ mod motion {
                 .map(|segment| segment.token)
                 .collect::<Vec<_>>()
         };
-        let lit = border_of(REVEAL_FRAMES * 4);
-        let dark = border_of(REVEAL_FRAMES * 4 + PULSE_FRAMES);
+        let lit_at = SETTLED_FRAMES.next_multiple_of(2 * PULSE_FRAMES);
+        let lit = border_of(lit_at);
+        let dark = border_of(lit_at + PULSE_FRAMES);
 
         assert!(
             lit.contains(&Some(Token::Severity(Severity::Danger))),

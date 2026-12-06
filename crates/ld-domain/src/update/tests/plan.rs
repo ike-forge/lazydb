@@ -428,7 +428,7 @@ fn the_analyzed_plan_fills_in_without_replaying_the_reveal() {
     answer_plan(&mut state, JOIN_PLAN);
 
     assert!(state.contents.running().is_none());
-    assert!(state.contents.clock() >= crate::plan::REVEAL_FRAMES);
+    assert!(state.contents.clock() >= crate::plan::SETTLED_FRAMES);
     assert!(state.contents.plan().is_some());
 }
 

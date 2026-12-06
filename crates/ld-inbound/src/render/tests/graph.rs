@@ -94,7 +94,7 @@ fn selecting_a_node_past_the_edge_scrolls_it_whole_into_view() {
 fn a_moving_graph_draws_rows_flowing_once_revealed() {
     let mut state = graphed();
     state.config.motion = ld_domain::config::Motion::On;
-    for _ in 0..ld_domain::plan::REVEAL_FRAMES * 2 {
+    for _ in 0..ld_domain::plan::SETTLED_FRAMES * 2 {
         state.contents.tick();
     }
 
