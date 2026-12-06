@@ -1,4 +1,4 @@
-//! `D`: a schema's or relation's DDL as text in Results, and the keys that
+//! `x`: a schema's or relation's DDL as text in Results, and the keys that
 //! walk and copy it.
 
 use crate::contents::{Defined, TableRef};

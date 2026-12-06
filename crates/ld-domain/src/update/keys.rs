@@ -194,7 +194,7 @@ pub(super) fn panel_key(state: &mut State, key: Key) -> Vec<Effect> {
         Key::Char('z') if state.focus() == Panel::Contents => {
             state.contents.zoom = state.contents.zoom.toggled();
         }
-        Key::Char('D') => show_definition(state),
+        Key::Char('x') => show_definition(state),
         Key::Char('d') => open_drop(state),
         Key::Char('i') => open_insert(state),
         Key::Char('r') => return refresh(state),
