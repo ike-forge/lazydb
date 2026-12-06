@@ -491,3 +491,25 @@ fn r_on_an_estimated_plan_reruns_without_asking() {
             .any(|effect| matches!(effect, Effect::ExecutePaged { .. }))
     );
 }
+
+#[test]
+fn a_nodes_label_is_inspected_and_copied_without_the_tree() {
+    let mut state = planned();
+    state.geometry = state
+        .geometry
+        .with_inspector(12, 0, crate::viewport::Span::default());
+    press(&mut state, Key::Down);
+
+    let Some(crate::inspect::Inspected::Row { values, .. }) =
+        crate::update::inspection(&state).map(|inspector| inspector.inspected().clone())
+    else {
+        panic!("a row is inspected");
+    };
+    assert_eq!(values[0], Value::Text("Seq Scan on orders o".to_owned()));
+
+    state.contents.mode = crate::contents::SelectionMode::Cell;
+    assert_eq!(
+        super::super::yank::contents(&state).as_deref(),
+        Some("Seq Scan on orders o")
+    );
+}

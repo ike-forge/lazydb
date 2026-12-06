@@ -80,7 +80,7 @@ pub(super) fn grid_extent(state: &State) -> (Ranges, Ranges) {
 }
 
 pub(super) fn contents(state: &State) -> Option<String> {
-    let ContentsState::Loaded { page, .. } = state.contents.state() else {
+    let ContentsState::Loaded { subject, page, .. } = state.contents.state() else {
         return None;
     };
     // As drawn, not as returned: filtered-out rows are not copied, and sorted
@@ -102,9 +102,15 @@ pub(super) fn contents(state: &State) -> Option<String> {
     match state.contents.mode {
         SelectionMode::Cell if rows.rows() == 1 && columns.rows() == 1 => {
             let row = drawn.get(rows.first()?.first())?;
-            let value = row.values.get(columns.first()?.first())?;
+            let at = columns.first()?.first();
+            let value = row.values.get(at)?;
 
-            crate::yank::grid_cell(value)
+            // A block keeps the tree: it is the shape being copied.
+            if at == 0 && matches!(subject, crate::contents::Subject::Plan(..)) {
+                crate::yank::grid_cell(&crate::plan::bare(value))
+            } else {
+                crate::yank::grid_cell(value)
+            }
         }
         SelectionMode::Row | SelectionMode::Cell => {
             Some(crate::yank::grid_block(&drawn, &rows, &columns))

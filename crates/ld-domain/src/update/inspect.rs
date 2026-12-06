@@ -38,13 +38,23 @@ pub(crate) fn inspection(state: &State) -> Option<Inspector> {
     let index = state.contents.cursor.index();
     page.row(index)?;
     let columns = &page.page().columns;
+    let plan = matches!(subject, crate::contents::Subject::Plan(..));
+    let value = |at: usize| {
+        page.value(index, at).map(|value| {
+            if plan && at == 0 {
+                crate::plan::bare(value)
+            } else {
+                value.clone()
+            }
+        })
+    };
 
     let inspected = match state.contents.mode {
         SelectionMode::Row => Inspected::Row {
             number: index + 1,
             columns: columns.clone(),
             values: (0..columns.len())
-                .map(|at| page.value(index, at).cloned().unwrap_or(Value::Null))
+                .map(|at| value(at).unwrap_or(Value::Null))
                 .collect(),
         },
         SelectionMode::Column => return None,
@@ -54,7 +64,7 @@ pub(crate) fn inspection(state: &State) -> Option<Inspector> {
             Inspected::Cell {
                 at,
                 column: columns.get(at)?.clone(),
-                value: page.value(index, at)?.clone(),
+                value: value(at)?,
             }
         }
     };

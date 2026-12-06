@@ -187,6 +187,19 @@ impl Plan {
     }
 }
 
+/// A node cell without the tree drawn before its label, for where it is read
+/// on its own: the inspector, a copied cell. Labels never start with these.
+#[must_use]
+pub fn bare(value: &Value) -> Value {
+    match value {
+        Value::Text(text) => Value::Text(
+            text.trim_start_matches(['│', '├', '└', '─', ' '])
+                .to_owned(),
+        ),
+        other => other.clone(),
+    }
+}
+
 /// A node with where it sits in the tree, by depth-first index.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Flat<'a> {
