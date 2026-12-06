@@ -10,6 +10,7 @@ mod drop;
 mod export;
 mod filter;
 mod footer;
+mod graph;
 mod highlight;
 mod hints;
 mod history;

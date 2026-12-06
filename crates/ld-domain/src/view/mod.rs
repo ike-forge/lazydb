@@ -615,6 +615,13 @@ pub enum PanelBody {
         columns_ranges: Ranges,
         flash: bool,
     },
+    /// A plan drawn left to right. No offsets: the renderer keeps `selected`
+    /// in view.
+    Graph {
+        lines: Vec<Vec<Segment>>,
+        /// `None` where a filter hid the cursor's node.
+        selected: Option<crate::plan::Placed>,
+    },
     Log {
         rows: Vec<LogRow>,
         selected: usize,

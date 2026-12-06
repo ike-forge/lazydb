@@ -14,6 +14,7 @@ pub use subject::{Subject, TableRef};
 use crate::grid::ColumnScroll;
 use crate::inspect::Inspector;
 use crate::model::{DbError, QueryId, Statement};
+use crate::plan::Plan;
 use crate::search::{Direction, Search};
 use crate::selection::Selection;
 use crate::viewport::{Cursor, Scroll};
@@ -33,6 +34,18 @@ pub struct ContentsPanel {
     /// The insert form of a write the cluster refused, for `i` to give back.
     draft: Option<Inspector>,
     pub zoom: Zoom,
+    /// Beside the rows it was drawn into, for the graph. Set only while a plan
+    /// is loaded.
+    plan: Option<Plan>,
+    /// Kept across plans, so a refresh stays in the view it was in.
+    pub plan_view: PlanView,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PlanView {
+    #[default]
+    Tree,
+    Graph,
 }
 
 /// Whether Results takes the whole frame. Leaving the panel ends it.
@@ -105,6 +118,49 @@ impl ContentsPanel {
         &self.state
     }
 
+    #[must_use]
+    pub const fn plan(&self) -> Option<&Plan> {
+        self.plan.as_ref()
+    }
+
+    #[must_use]
+    pub fn shows_graph(&self) -> bool {
+        self.plan.is_some() && self.plan_view == PlanView::Graph
+    }
+
+    /// To the first child, or to the parent.
+    pub fn step_plan(&mut self, towards_children: bool) {
+        let (Some(plan), Some(at)) = (&self.plan, self.plan_node()) else {
+            return;
+        };
+        let flat = plan.flat();
+        let target = if towards_children {
+            (at + 1 < flat.len() && flat[at + 1].parent == Some(at)).then_some(at + 1)
+        } else {
+            flat[at].parent
+        };
+        if let Some(target) = target {
+            self.select_plan_node(target);
+        }
+    }
+
+    /// The graph's selection: the cursor's row, as a [`Plan::flat`] index.
+    #[must_use]
+    pub fn plan_node(&self) -> Option<usize> {
+        self.plan.as_ref()?;
+        self.loaded()?.page_row(self.cursor.index())
+    }
+
+    /// `false` without a plan, or where a filter hid the node.
+    pub fn select_plan_node(&mut self, node: usize) -> bool {
+        let Some(index) = self.loaded().and_then(|page| page.index_of(node)) else {
+            return false;
+        };
+        let len = self.row_count();
+        self.cursor.go_to(index, len);
+        true
+    }
+
     /// Flags matching cells; every row is still drawn.
     #[must_use]
     pub fn search(&self) -> Option<&Search> {
@@ -146,6 +202,7 @@ impl ContentsPanel {
     pub fn requested(&mut self, query: QueryId, subject: Subject, stmt: Statement) {
         // What was typed addressed the old content's rows.
         self.draft = None;
+        self.plan = None;
         self.state = ContentsState::Loading {
             query,
             subject,
@@ -174,6 +231,7 @@ impl ContentsPanel {
 
     /// A request the domain refused before it became a query.
     pub fn refused(&mut self, subject: Subject, error: &DbError) {
+        self.plan = None;
         self.state = ContentsState::Failed {
             subject,
             error: error.to_string(),

@@ -6,15 +6,16 @@ mod bindings;
 #[cfg(test)]
 mod tests;
 
+use crate::contents::PlanView;
 use bindings::{
     ABORT, CANCEL, CLEAR, CLEAR_FILTER, CLOSE, COMMIT, COMMIT_HINT, COMMIT_ROW, COMPLETE,
     CONNECTIONS, CONNECTIONS_ALONE, CONNECTIONS_GLOBAL, COPY, COPY_LINE, DELETE, DELETE_TYPED,
     DELETE_YES_NO, DIAGNOSTICS_GLOBAL, DISCARD, DONE, DROP, DROP_TYPED, DROP_YES_NO, EDIT, ENTER,
     EVERY_PAGE, EXPORT, EXPORT_COPY, EXPORT_OVERWRITE, EXPORT_ROWS, FIELD, FILTER, FORGET,
-    FORGET_ARMED, FORMAT, HISTORY, HISTORY_GLOBAL, HISTORY_HINT, INSERT, INSERT_ROW,
+    FORGET_ARMED, FORMAT, GRAPH, HISTORY, HISTORY_GLOBAL, HISTORY_HINT, INSERT, INSERT_ROW,
     INSPECT_GLOBAL, INSPECT_ROW, LEAVE, MODE, MOVE, NEXT_MATCH, NEXT_OPTION, NEXT_PAGE, NULL,
     PALETTE_GLOBAL, PLAN, REFRESH, RUN, SAVE, SAVE_HINT, SAVE_OVERWRITE, SEARCH, SEARCH_GLOBAL,
-    SELECT, SORT, STOP, TOGGLE, UNSET,
+    SELECT, SORT, STOP, TOGGLE, TREE, UNSET,
 };
 pub(crate) use bindings::{GLOBAL, THEMES, THEMES_GLOBAL};
 
@@ -145,6 +146,7 @@ fn panel_bar(state: &State) -> HintBar {
         .filter(|binding| !refused(state, binding))
         .filter(|binding| **binding != INSPECT_ROW || crate::update::inspection(state).is_some())
         .filter(|binding| !pages(binding) || state.contents.has_more())
+        .filter(|binding| offers_view(state, binding))
     {
         let hint = rendered_live(binding, live(state, binding));
         match *binding {
@@ -414,6 +416,15 @@ fn live(state: &State, binding: &Binding) -> bool {
         }
         _ => true,
     }
+}
+
+fn offers_view(state: &State, binding: &Binding) -> bool {
+    let shown = match (state.contents.plan(), state.contents.plan_view) {
+        (None, _) => None,
+        (Some(_), PlanView::Tree) => Some(GRAPH),
+        (Some(_), PlanView::Graph) => Some(TREE),
+    };
+    !matches!(*binding, GRAPH | TREE) || shown == Some(*binding)
 }
 
 fn pages(binding: &Binding) -> bool {

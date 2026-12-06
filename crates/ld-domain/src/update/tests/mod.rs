@@ -713,3 +713,47 @@ fn committable(rows: usize) -> State {
     press(&mut state, Key::Escape);
     state
 }
+
+/// A join's plan, landed in Results with the root selected.
+const JOIN_PLAN: &str = r#"[{"Plan": {
+    "Node Type": "Hash Join", "Join Type": "Inner",
+    "Startup Cost": 1, "Total Cost": 100, "Plan Rows": 10, "Plan Width": 8,
+    "Plans": [
+        {"Node Type": "Seq Scan", "Relation Name": "orders", "Alias": "o",
+         "Startup Cost": 0, "Total Cost": 60, "Plan Rows": 100, "Plan Width": 8},
+        {"Node Type": "Hash",
+         "Startup Cost": 0, "Total Cost": 30, "Plan Rows": 10, "Plan Width": 8,
+         "Plans": [
+            {"Node Type": "Seq Scan", "Relation Name": "customers", "Alias": "c",
+             "Startup Cost": 0, "Total Cost": 30, "Plan Rows": 10, "Plan Width": 8}
+         ]}
+    ]
+}}]"#;
+
+fn answer_plan(state: &mut State, json: &str) {
+    let query = state
+        .contents
+        .outstanding()
+        .expect("the panel is waiting on the plan");
+    update(
+        state,
+        Msg::PageReady {
+            query,
+            page: Box::new(Page {
+                columns: vec!["QUERY PLAN".to_owned()],
+                rows: vec![Row {
+                    values: vec![Value::Json(json.to_owned())],
+                }],
+                next: None,
+            }),
+            took: Duration::ZERO,
+        },
+    );
+}
+
+fn planned() -> State {
+    let mut state = editing("SELECT * FROM shop.orders");
+    ctrl(&mut state, Key::Char('p'));
+    answer_plan(&mut state, JOIN_PLAN);
+    state
+}

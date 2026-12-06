@@ -1,6 +1,10 @@
 //! How the server would run a statement: `ctrl-p` asks, the Results panel
 //! draws the answer as a tree of nodes, one row each.
 
+mod graph;
+
+pub use graph::{BOX_H, Graph, Placed};
+
 use serde::Deserialize;
 
 use crate::engine::Engine;
@@ -35,9 +39,10 @@ pub struct Plan {
 /// Costs are in the planner's arbitrary units; `rows` is its estimate.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Node {
-    /// As `EXPLAIN`'s text format names it: `Hash Left Join`, `Index Scan
-    /// using orders_pkey on orders o`.
-    pub label: String,
+    /// As `EXPLAIN`'s text format names it: `Hash Left Join`, `Index Scan`.
+    pub operation: String,
+    /// What it reads: `using orders_pkey on orders o`.
+    pub detail: Option<String>,
     pub startup_cost: f64,
     pub total_cost: f64,
     pub rows: u64,
@@ -75,6 +80,36 @@ impl Plan {
         }
     }
 
+    /// Depth-first, the order [`Plan::page`]'s rows and [`Plan::flat`] share.
+    #[must_use]
+    pub fn flat(&self) -> Vec<Flat<'_>> {
+        let mut out = Vec::new();
+        self.root.flatten(0, None, &mut out);
+        out
+    }
+
+    /// What `node` costs beyond its children, of the whole plan's cost, in
+    /// percent. A `Limit` costs less than its child, so it floors at zero.
+    #[must_use]
+    pub fn share(&self, node: &Node) -> u8 {
+        let children: f64 = node.children.iter().map(|child| child.total_cost).sum();
+        let own = (node.total_cost - children).max(0.0);
+        if self.root.total_cost <= 0.0 {
+            return 0;
+        }
+        let percent = (own / self.root.total_cost * 100.0)
+            .round()
+            .clamp(0.0, 100.0);
+
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to 0..=100 on the line above"
+        )]
+        let percent = percent as u8;
+        percent
+    }
+
     /// Depth-first, so a parent sits above its children as in `EXPLAIN`'s
     /// text.
     #[must_use]
@@ -90,7 +125,35 @@ impl Plan {
     }
 }
 
+/// A node with where it sits in the tree, by depth-first index.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Flat<'a> {
+    pub node: &'a Node,
+    pub depth: usize,
+    pub parent: Option<usize>,
+}
+
 impl Node {
+    #[must_use]
+    pub fn label(&self) -> String {
+        match &self.detail {
+            Some(detail) => format!("{} {detail}", self.operation),
+            None => self.operation.clone(),
+        }
+    }
+
+    fn flatten<'a>(&'a self, depth: usize, parent: Option<usize>, out: &mut Vec<Flat<'a>>) {
+        let at = out.len();
+        out.push(Flat {
+            node: self,
+            depth,
+            parent,
+        });
+        for child in &self.children {
+            child.flatten(depth + 1, Some(at), out);
+        }
+    }
+
     /// `last` is `None` at the root, which draws no branch.
     fn rows(&self, prefix: &mut String, last: Option<bool>, out: &mut Vec<Row>) {
         let branch = match last {
@@ -100,7 +163,7 @@ impl Node {
         };
         out.push(Row {
             values: vec![
-                Value::Text(format!("{prefix}{branch}{}", self.label)),
+                Value::Text(format!("{prefix}{branch}{}", self.label())),
                 Value::Numeric(format!("{:.2}", self.startup_cost)),
                 Value::Numeric(format!("{:.2}", self.total_cost)),
                 Value::Int(i64::try_from(self.rows).unwrap_or(i64::MAX)),
@@ -173,8 +236,10 @@ fn postgres(text: &str) -> Result<Plan, PlanError> {
 
 impl PgNode {
     fn into_node(self) -> Node {
+        let (operation, detail) = self.label();
         Node {
-            label: self.label(),
+            operation,
+            detail,
             startup_cost: self.startup_cost,
             total_cost: self.total_cost,
             rows: self.rows,
@@ -184,7 +249,7 @@ impl PgNode {
     }
 
     /// Postgres's `ExplainNode`, for the keys the default format prints.
-    fn label(&self) -> String {
+    fn label(&self) -> (String, Option<String>) {
         let name = match (self.node_type.as_str(), self.strategy.as_deref()) {
             ("Aggregate", Some("Sorted")) => "GroupAggregate".to_owned(),
             ("Aggregate", Some("Hashed")) => "HashAggregate".to_owned(),
@@ -202,11 +267,12 @@ impl PgNode {
             },
         };
 
-        let parallel = if self.parallel { "Parallel " } else { "" };
-        let using = self
-            .index
-            .as_ref()
-            .map_or_else(String::new, |index| format!(" using {index}"));
+        let operation = if self.parallel {
+            format!("Parallel {name}")
+        } else {
+            name
+        };
+        let using = self.index.as_ref().map(|index| format!("using {index}"));
 
         let target = self
             .relation
@@ -214,14 +280,18 @@ impl PgNode {
             .or(self.cte.as_ref())
             .or(self.function.as_ref());
         let on = match (target, &self.alias) {
-            (Some(target), Some(alias)) if alias != target => format!(" on {target} {alias}"),
-            (Some(target), _) => format!(" on {target}"),
+            (Some(target), Some(alias)) if alias != target => Some(format!("on {target} {alias}")),
+            (Some(target), _) => Some(format!("on {target}")),
             // A subquery scan names only its alias.
-            (None, Some(alias)) => format!(" on {alias}"),
-            (None, None) => String::new(),
+            (None, Some(alias)) => Some(format!("on {alias}")),
+            (None, None) => None,
         };
 
-        format!("{parallel}{name}{using}{on}")
+        let detail = match (using, on) {
+            (Some(using), Some(on)) => Some(format!("{using} {on}")),
+            (using, on) => using.or(on),
+        };
+        (operation, detail)
     }
 }
 
@@ -356,7 +426,8 @@ mod tests {
     #[test]
     fn a_continued_branch_keeps_its_rail() {
         let leaf = |name: &str| Node {
-            label: name.to_owned(),
+            operation: name.to_owned(),
+            detail: None,
             startup_cost: 0.0,
             total_cost: 0.0,
             rows: 0,

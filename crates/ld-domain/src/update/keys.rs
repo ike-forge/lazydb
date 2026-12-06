@@ -1,6 +1,6 @@
 //! Key dispatch; an overlay claims a press before the focused panel does.
 
-use crate::contents::{Filter, SelectionMode};
+use crate::contents::{Filter, PlanView, SelectionMode};
 use crate::line::Line;
 use crate::model::{Key, KeyPress};
 use crate::overlay::Overlay;
@@ -172,6 +172,12 @@ pub(super) fn panel_key(state: &mut State, key: Key) -> Vec<Effect> {
         Key::Char('f') if columnar(state) => open_filter(state),
         Key::Char('c') if columnar(state) => {
             state.contents.set_filter(column_of(state), None);
+        }
+        Key::Char('t') if state.focus() == Panel::Contents && state.contents.plan().is_some() => {
+            state.contents.plan_view = match state.contents.plan_view {
+                PlanView::Tree => PlanView::Graph,
+                PlanView::Graph => PlanView::Tree,
+            };
         }
         Key::Char('z') if state.focus() == Panel::Contents => {
             state.contents.zoom = state.contents.zoom.toggled();

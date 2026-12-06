@@ -211,7 +211,21 @@ pub(super) fn body(state: &State) -> PanelBody {
             text: error.clone(),
             token: Some(Token::Severity(Severity::Danger)),
         },
+        ContentsState::Loaded { .. } if state.contents.shows_graph() => graph(state),
         ContentsState::Loaded { subject, page, .. } => grid(state, subject, page),
+    }
+}
+
+fn graph(state: &State) -> PanelBody {
+    let Some(plan) = state.contents.plan() else {
+        return PanelBody::Blank;
+    };
+    let selected = state.contents.plan_node();
+    let graph = crate::plan::Graph::draw(plan, selected.unwrap_or(usize::MAX));
+
+    PanelBody::Graph {
+        selected: selected.and_then(|node| graph.boxes.get(node).copied()),
+        lines: graph.lines,
     }
 }
 

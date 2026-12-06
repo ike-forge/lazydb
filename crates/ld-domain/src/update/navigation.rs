@@ -149,6 +149,7 @@ pub(super) enum Transition {
 pub(super) fn go_right(state: &mut State) -> Vec<Effect> {
     match state.focus() {
         Panel::Objects => return step_in(state),
+        Panel::Contents if state.contents.shows_graph() => state.contents.step_plan(true),
         Panel::Contents => step_column(state, Side::Right),
         Panel::Structure | Panel::Queries => {}
     }
@@ -189,6 +190,7 @@ pub(super) fn step_in(state: &mut State) -> Vec<Effect> {
 pub(super) fn go_left(state: &mut State) {
     match state.focus() {
         Panel::Objects => transition(state, Transition::Close),
+        Panel::Contents if state.contents.shows_graph() => state.contents.step_plan(false),
         Panel::Contents => step_column(state, Side::Left),
         Panel::Structure | Panel::Queries => {}
     }

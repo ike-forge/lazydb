@@ -264,6 +264,7 @@ fn sweep_fixtures() -> Vec<State> {
         editing,
         dirty,
         form,
+        planned(),
     ]
 }
 

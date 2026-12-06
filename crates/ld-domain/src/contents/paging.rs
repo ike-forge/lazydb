@@ -288,7 +288,11 @@ impl ContentsPanel {
                 stmt,
                 ..
             } => match Plan::from_page(stmt.engine, &page) {
-                Ok(plan) => plan.page(),
+                Ok(plan) => {
+                    let page = plan.page();
+                    self.plan = Some(plan);
+                    page
+                }
                 Err(error) => {
                     self.state = ContentsState::Failed {
                         subject: subject.clone(),

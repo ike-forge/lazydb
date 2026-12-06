@@ -34,6 +34,7 @@ mod ddl;
 mod focus;
 mod footer;
 mod frame;
+mod graph;
 mod grid;
 mod grid_scroll;
 mod hit_map;

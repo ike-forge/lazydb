@@ -185,6 +185,17 @@ pub(crate) fn render(
             Some(details_body(frame, area, &view, theme))
         }
         PanelBody::Editor { .. } => Some(editor_body(frame, area, body, focused, theme)),
+        PanelBody::Graph { lines, selected } => {
+            let (extent, columns) = crate::graph::render(frame, area, lines, *selected, theme);
+            Some(Body {
+                extent,
+                columns: Some(columns),
+                bands: Vec::new(),
+                marks: Vec::new(),
+                unit: Unit::Lines { rows: Vec::new() },
+                selection: Span::default(),
+            })
+        }
         PanelBody::Grid { .. } => {
             let (extent, horizontal, bands, marks) = grid(frame, chrome, &grid_view(body)?, theme);
 

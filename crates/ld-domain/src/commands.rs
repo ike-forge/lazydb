@@ -307,6 +307,11 @@ const CONTENTS: &[Command] = &[
         "zoom in and out",
         Run::In(Panel::Contents),
     ),
+    Command::new(
+        &[Stroke::key(Key::Char('t'))],
+        "plan graph or tree",
+        Run::In(Panel::Contents),
+    ),
     // Inert: they answer in column mode alone.
     Command::new(
         &[Stroke::key(Key::Char('s'))],

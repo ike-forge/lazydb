@@ -146,6 +146,13 @@ row per node, depth-first, with the planner's estimates. A statement that is
 already an `EXPLAIN` runs as typed. Cassandra has no plans: the key is off
 the bar and faint in the palette.
 
+`t` draws the same plan as a graph (`plan/graph.rs`), root on the left as
+SQL Server draws it, a parent level with its first child. Both views share
+the grid's cursor, so a node stays selected across the switch. A node's
+share is its cost beyond its children's, of the root's; from 20% it is
+warning-coloured, from 50% danger. The domain draws the whole canvas; the
+renderer crops it with the selected node in view.
+
 ## 7. Paging
 
 Postgres has no resumable paging state: table browse is `LIMIT/OFFSET`

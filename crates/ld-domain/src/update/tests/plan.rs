@@ -9,27 +9,6 @@ fn explain(state: &mut State) -> Vec<Effect> {
     ctrl(state, Key::Char('p'))
 }
 
-fn answered(state: &mut State, json: &str) {
-    let query = state
-        .contents
-        .outstanding()
-        .expect("the panel is waiting on the plan");
-    update(
-        state,
-        Msg::PageReady {
-            query,
-            page: Box::new(Page {
-                columns: vec!["QUERY PLAN".to_owned()],
-                rows: vec![Row {
-                    values: vec![Value::Json(json.to_owned())],
-                }],
-                next: None,
-            }),
-            took: Duration::ZERO,
-        },
-    );
-}
-
 fn on_cassandra(state: &mut State) {
     state.config.connections.insert(
         0,
@@ -80,7 +59,7 @@ fn the_plan_lands_as_one_row_per_node() {
     let mut state = editing("SELECT * FROM shop.orders");
     explain(&mut state);
 
-    answered(&mut state, SCAN);
+    answer_plan(&mut state, SCAN);
 
     let ContentsState::Loaded { subject, page, .. } = state.contents.state() else {
         panic!("the plan is shown");
@@ -101,7 +80,7 @@ fn an_answer_that_is_no_plan_fails_in_the_panel() {
     let mut state = editing("SELECT * FROM shop.orders");
     explain(&mut state);
 
-    answered(&mut state, "not a plan");
+    answer_plan(&mut state, "not a plan");
 
     assert!(matches!(
         state.contents.state(),
@@ -113,7 +92,7 @@ fn an_answer_that_is_no_plan_fails_in_the_panel() {
 fn refreshing_a_plan_asks_for_it_again() {
     let mut state = editing("SELECT * FROM shop.orders");
     explain(&mut state);
-    answered(&mut state, SCAN);
+    answer_plan(&mut state, SCAN);
 
     let effects = press(&mut state, Key::Char('r'));
 
@@ -165,4 +144,65 @@ fn ctrl_p_walks_an_open_completion_back_instead() {
 
     assert!(effects.is_empty(), "{effects:?}");
     assert_eq!(state.focus(), Panel::Queries);
+}
+
+fn graph_selected(state: &State) -> Option<crate::plan::Placed> {
+    match crate::view::view_model(state).panels[2].body.clone() {
+        crate::view::PanelBody::Graph { selected, .. } => selected,
+        other => panic!("the graph is drawn, not {other:?}"),
+    }
+}
+
+#[test]
+fn t_toggles_the_plan_between_its_tree_and_its_graph() {
+    let mut state = planned();
+    assert!(matches!(
+        crate::view::view_model(&state).panels[2].body,
+        crate::view::PanelBody::Grid { .. }
+    ));
+
+    press(&mut state, Key::Char('t'));
+    assert!(graph_selected(&state).is_some(), "the root is selected");
+
+    press(&mut state, Key::Char('t'));
+    assert_eq!(state.contents.plan_view, crate::contents::PlanView::Tree);
+}
+
+#[test]
+fn h_and_l_walk_the_graph_to_a_parent_and_a_first_child() {
+    let mut state = planned();
+    press(&mut state, Key::Char('t'));
+
+    press(&mut state, Key::Char('j'));
+    press(&mut state, Key::Char('j'));
+    assert_eq!(state.contents.plan_node(), Some(2), "j walks depth-first");
+
+    press(&mut state, Key::Char('l'));
+    assert_eq!(state.contents.plan_node(), Some(3));
+
+    press(&mut state, Key::Char('h'));
+    press(&mut state, Key::Char('h'));
+    assert_eq!(state.contents.plan_node(), Some(0));
+    assert_eq!(
+        graph_selected(&state),
+        Some(crate::plan::Placed {
+            x: 0,
+            y: 0,
+            width: 16
+        })
+    );
+}
+
+#[test]
+fn the_view_survives_a_refresh_and_t_means_nothing_over_rows() {
+    let mut state = planned();
+    press(&mut state, Key::Char('t'));
+    press(&mut state, Key::Char('r'));
+    answer_plan(&mut state, SCAN);
+    assert!(graph_selected(&state).is_some());
+
+    let mut rows = contents_state();
+    let before = crate::view::view_model(&rows);
+    press(&mut rows, Key::Char('t'));
+    assert_eq!(crate::view::view_model(&rows), before);
 }

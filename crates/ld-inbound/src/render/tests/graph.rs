@@ -1,0 +1,87 @@
+use super::*;
+use ld_domain::config::MaxColumnWidth;
+use ld_domain::contents::{PlanView, Zoom};
+use ld_domain::model::{QueryId, Row};
+
+const JOIN: &str = r#"[{"Plan": {
+    "Node Type": "Hash Join", "Join Type": "Left",
+    "Startup Cost": 1, "Total Cost": 100, "Plan Rows": 10, "Plan Width": 8,
+    "Plans": [
+        {"Node Type": "Seq Scan", "Relation Name": "orders", "Alias": "o",
+         "Startup Cost": 0, "Total Cost": 60, "Plan Rows": 100, "Plan Width": 8},
+        {"Node Type": "Hash",
+         "Startup Cost": 0, "Total Cost": 30, "Plan Rows": 10, "Plan Width": 8,
+         "Plans": [
+            {"Node Type": "Index Scan", "Index Name": "customers_pkey",
+             "Relation Name": "customers", "Alias": "customers",
+             "Startup Cost": 0, "Total Cost": 30, "Plan Rows": 10, "Plan Width": 8}
+         ]}
+    ]
+}}]"#;
+
+fn graphed() -> State {
+    let mut state = State::default();
+    let query = QueryId::next();
+    let sql = "SELECT * FROM shop.orders";
+    state.contents.requested(
+        query,
+        Subject::Plan(sql.to_owned()),
+        ld_domain::plan::explaining(ld_domain::Engine::Postgres, sql).expect("Postgres plans"),
+    );
+    state.contents.page_ready(
+        query,
+        Page {
+            columns: vec!["QUERY PLAN".to_owned()],
+            rows: vec![Row {
+                values: vec![Value::Json(JOIN.to_owned())],
+            }],
+            next: None,
+        },
+        MaxColumnWidth::default(),
+        QueryId::next,
+    );
+    state.contents.plan_view = PlanView::Graph;
+    state.focus_on(Panel::Contents);
+    state.contents.zoom = Zoom::Results;
+    state
+}
+
+#[test]
+fn a_zoomed_plan_draws_its_graph() {
+    let buffer = draw_state(70, 14, &graphed());
+    let rows: Vec<String> = (0..14).map(|y| row(&buffer, y)).collect();
+
+    assert_eq!(
+        rows[1..12],
+        [
+            "│╭────────────────╮   ╭──────────────╮                               │",
+            "││ Hash Left Join │   │ Seq Scan     │                               │",
+            "││                │◄┬─┤ on orders o  │                               │",
+            "││ 10 rows    10% │ │ │ 100 rows 60% │                               │",
+            "│╰────────────────╯ │ ╰──────────────╯                               │",
+            "│                   │                                                │",
+            "│                   │ ╭──────────────╮   ╭───────────────────────────│",
+            "│                   │ │ Hash         │   │ Index Scan                │",
+            "│                   └─┤              │◄──┤ using customers_pkey on cu│",
+            "│                     │ 10 rows   0% │   │ 10 rows                   │",
+            "│                     ╰──────────────╯   ╰───────────────────────────│",
+        ],
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn selecting_a_node_past_the_edge_scrolls_it_whole_into_view() {
+    let mut state = graphed();
+    assert!(state.contents.select_plan_node(3));
+
+    let buffer = draw_state(70, 14, &state);
+    assert_eq!(
+        row(&buffer, 7),
+        "│             │ ╭──────────────╮   ╭────────────────────────────────╮│"
+    );
+    assert_eq!(
+        row(&buffer, 9),
+        "│             └─┤              │◄──┤ using customers_pkey on custo… ││"
+    );
+}

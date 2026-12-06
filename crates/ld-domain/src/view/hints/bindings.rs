@@ -168,6 +168,9 @@ pub(super) const DELETE: Binding = Binding::new(&[key('d')], "delete");
 pub(super) const INSERT_ROW: Binding = Binding::new(&[key('i')], "insert");
 pub(super) const MODE: Binding = Binding::new(&[key('m')], "mode");
 pub(super) const ZOOM: Binding = Binding::new(&[key('z')], "zoom");
+/// One of the two, and only over a plan: the action names the view `t` shows.
+pub(super) const GRAPH: Binding = Binding::new(&[key('t')], "graph");
+pub(super) const TREE: Binding = Binding::new(&[key('t')], "tree");
 pub(super) const SORT: Binding = Binding::new(&[key('s')], "sort");
 pub(super) const FILTER: Binding = Binding::new(&[key('f')], "filter");
 /// Clears this column's filter only, unlike `esc clear`.
@@ -201,6 +204,8 @@ const CONTENTS_HINTS: &[Binding] = &[
     DELETE,
     INSERT_ROW,
     MODE,
+    GRAPH,
+    TREE,
     ZOOM,
     SEARCH,
     SELECT,
@@ -217,6 +222,8 @@ const CONTENTS_COLUMN_HINTS: &[Binding] = &[
     EVERY_PAGE,
     EXPORT_ROWS,
     MODE,
+    GRAPH,
+    TREE,
     ZOOM,
     SEARCH,
     SELECT,
