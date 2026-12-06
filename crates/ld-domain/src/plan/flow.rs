@@ -9,7 +9,7 @@ use super::graph::{Cell, Clock, Placed};
 const FRAMES_PER_CELL: u32 = 9;
 
 /// While it runs, rows are unknown: every edge flows at one sparse pace.
-const RUNNING_SPACING: u32 = 8;
+const RUNNING_SPACING: u32 = 16;
 
 /// By the rows an edge carries, as SQL Server thickens its arrows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -78,12 +78,12 @@ pub(super) const fn is_entry(character: char) -> bool {
 const fn spacing(rows: u64) -> Option<u32> {
     match rows {
         0 => None,
-        1..10 => Some(12),
-        10..100 => Some(10),
-        100..1_000 => Some(8),
-        1_000..10_000 => Some(6),
-        10_000..100_000 => Some(4),
-        100_000.. => Some(3),
+        1..10 => Some(24),
+        10..100 => Some(20),
+        100..1_000 => Some(16),
+        1_000..10_000 => Some(12),
+        10_000..100_000 => Some(8),
+        100_000.. => Some(6),
     }
 }
 

@@ -94,13 +94,23 @@ fn selecting_a_node_past_the_edge_scrolls_it_whole_into_view() {
 fn a_moving_graph_draws_rows_flowing_once_revealed() {
     let mut state = graphed();
     state.config.motion = ld_domain::config::Motion::On;
-    for _ in 0..ld_domain::plan::SETTLED_FRAMES * 2 {
+    for _ in 0..ld_domain::plan::SETTLED_FRAMES {
         state.contents.tick();
     }
+    let drawn = |state: &ld_domain::state::State| -> String {
+        let buffer = draw_state(70, 14, state);
+        (0..14).map(|y| row(&buffer, y)).collect()
+    };
+    assert!(
+        drawn(&state).contains("Hash Left Join"),
+        "the root is revealed"
+    );
 
-    let buffer = draw_state(70, 14, &state);
-    let drawn: String = (0..14).map(|y| row(&buffer, y)).collect();
+    // Dots are sparser than these short edges: one passes within a few seconds.
+    let flowed = (0..300).any(|_| {
+        state.contents.tick();
+        drawn(&state).contains('•')
+    });
 
-    assert!(drawn.contains('•'), "{drawn}");
-    assert!(drawn.contains("Hash Left Join"), "the root is revealed");
+    assert!(flowed);
 }
