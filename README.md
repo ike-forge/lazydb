@@ -136,6 +136,7 @@ The bottom bar shows what the focused panel takes; `?` lists all of it.
 | `Ctrl-x` · `Ctrl-f` | Run the statement · format the buffer |
 | `Ctrl-p` | Show the statement's query plan, without running it (Postgres) |
 | `t` | Over a plan, switch between its tree and its graph; `h` / `l` walk the graph to a parent / first child |
+| `a` | Over a plan, run the statement with `EXPLAIN ANALYZE` for actual rows and time, after a confirmation |
 | `Ctrl-r` | Saved queries and history; type to search, `Ctrl-r` again for the next layer, `Alt-d` to delete |
 | `e` · `i` · `d` | Edit a cell · insert a row · delete rows or drop an object |
 | `x` | In the inspector: stage `NULL` |

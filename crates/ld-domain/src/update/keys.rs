@@ -12,6 +12,7 @@ use crate::state::State;
 use crate::style::Severity;
 use crate::theme::BuiltIn;
 
+use super::analyze::{analyze_key, open_analyze};
 use super::commit::{commit_extent, commit_inspected_row, commit_key, discard_key, open_commit};
 use super::connections::{
     cancel_connecting, connections_key, failed_key, nothing_behind, offer_connections,
@@ -127,6 +128,7 @@ pub(super) fn overlay_key(state: &mut State, key: Key) -> Option<Vec<Effect>> {
         Some(Overlay::Commit(_)) => commit_key(state, key),
         // `q` included: the question must be answered, not pressed past.
         Some(Overlay::Discard(_)) => discard_key(state, key),
+        Some(Overlay::Analyze(_)) => analyze_key(state, key),
         Some(Overlay::Failed(_)) => failed_key(state, key),
         Some(Overlay::Message(_)) | None => return None,
     };
@@ -179,6 +181,9 @@ pub(super) fn panel_key(state: &mut State, key: Key) -> Vec<Effect> {
                 PlanView::Graph => PlanView::Tree,
             };
         }
+        Key::Char('a') if state.focus() == Panel::Contents && state.contents.plan().is_some() => {
+            open_analyze(state);
+        }
         Key::Char('z') if state.focus() == Panel::Contents => {
             state.contents.zoom = state.contents.zoom.toggled();
         }
@@ -213,7 +218,11 @@ pub(super) fn takes_text(state: &State) -> bool {
             inspector.field().is_some() || inspector.is_searching()
         }
         Some(
-            Overlay::Diagnostics(_) | Overlay::Failed(_) | Overlay::Commit(_) | Overlay::Discard(_),
+            Overlay::Diagnostics(_)
+            | Overlay::Failed(_)
+            | Overlay::Commit(_)
+            | Overlay::Discard(_)
+            | Overlay::Analyze(_),
         ) => false,
         Some(Overlay::Message(_)) | None => state.takes_text(),
     }
@@ -263,7 +272,8 @@ pub(super) fn goto(state: &mut State, edge: Edge) {
             | Overlay::Export(_)
             | Overlay::Filter(_)
             | Overlay::Drop(_)
-            | Overlay::Discard(_),
+            | Overlay::Discard(_)
+            | Overlay::Analyze(_),
         ) => {}
     }
 }
@@ -424,7 +434,8 @@ pub(super) fn dismiss_overlay(state: &mut State) -> bool {
             | Overlay::Drop(_)
             // Dismissing is not answering: the edits stay.
             | Overlay::Commit(_)
-            | Overlay::Discard(_),
+            | Overlay::Discard(_)
+            | Overlay::Analyze(_),
         ) => {
             // Startup diagnostics come before the picker.
             offer_connections(state);
@@ -510,6 +521,7 @@ pub(super) fn ctrl_key(state: &mut State, key: Key) -> Vec<Effect> {
                 | Overlay::Drop(_)
                 | Overlay::Commit(_)
                 | Overlay::Discard(_)
+                | Overlay::Analyze(_)
         )
     ) {
         return Vec::new();
@@ -657,7 +669,8 @@ pub(super) fn page(state: &mut State, key: Key) -> Vec<Effect> {
             | Overlay::Export(_)
             | Overlay::Filter(_)
             | Overlay::Drop(_)
-            | Overlay::Discard(_),
+            | Overlay::Discard(_)
+            | Overlay::Analyze(_),
         ) => Vec::new(),
         Some(Overlay::Message(_)) | None => {
             if state.takes_text() {

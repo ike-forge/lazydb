@@ -236,7 +236,7 @@ impl State {
             Subject::Table(table) => self.browse(table),
             Subject::Typed(sql) => Statement::typed(self.engine(), sql),
             // Connecting anywhere empties the grid, so the engine still plans.
-            Subject::Plan(sql) => crate::plan::explaining(self.engine(), sql)
+            Subject::Plan(sql, analysis) => crate::plan::explaining(self.engine(), sql, *analysis)
                 .unwrap_or_else(|| Statement::typed(self.engine(), sql)),
         }
     }

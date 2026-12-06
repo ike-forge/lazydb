@@ -66,7 +66,10 @@ fn the_plan_lands_as_one_row_per_node() {
     };
     assert_eq!(
         *subject,
-        Subject::Plan("SELECT * FROM shop.orders".to_owned())
+        Subject::Plan(
+            "SELECT * FROM shop.orders".to_owned(),
+            crate::plan::Analysis::Estimated
+        )
     );
     assert_eq!(page.page().columns, crate::plan::COLUMNS);
     assert_eq!(
@@ -205,4 +208,91 @@ fn the_view_survives_a_refresh_and_t_means_nothing_over_rows() {
     let before = crate::view::view_model(&rows);
     press(&mut rows, Key::Char('t'));
     assert_eq!(crate::view::view_model(&rows), before);
+}
+
+fn writable(state: &mut State) {
+    if let ConnectionState::Connected(connection) = &mut state.connection {
+        connection.posture = Posture::Writable;
+    }
+}
+
+fn planned_for(sql: &str) -> State {
+    let mut state = editing(sql);
+    ctrl(&mut state, Key::Char('p'));
+    answer_plan(&mut state, SCAN);
+    state
+}
+
+#[test]
+fn a_asks_before_analyzing_and_y_runs_the_statement_for_real() {
+    let mut state = planned();
+
+    let effects = press(&mut state, Key::Char('a'));
+    assert!(effects.is_empty(), "nothing runs before the answer");
+    assert!(matches!(
+        &state.overlay,
+        Some(Overlay::Analyze(prompt)) if !prompt.writes
+    ));
+
+    let effects = press(&mut state, Key::Char('y'));
+
+    assert!(state.overlay.is_none());
+    assert!(
+        effects.iter().any(|effect| matches!(
+            effect,
+            Effect::ExecutePaged { stmt, .. }
+                if stmt.sql == "EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM shop.orders"
+        )),
+        "{effects:?}"
+    );
+    assert!(matches!(
+        state.contents.state(),
+        ContentsState::Loading {
+            subject: Subject::Plan(_, crate::plan::Analysis::Analyzed),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn n_answers_the_question_without_running_anything() {
+    let mut state = planned();
+    press(&mut state, Key::Char('a'));
+
+    let effects = press(&mut state, Key::Char('n'));
+
+    assert!(effects.is_empty());
+    assert!(state.overlay.is_none());
+    assert!(state.contents.plan().is_some(), "the plan is still shown");
+}
+
+#[test]
+fn a_write_is_refused_on_a_read_only_connection_without_asking() {
+    let mut state = planned_for("DELETE FROM shop.orders WHERE id = 7");
+
+    let effects = press(&mut state, Key::Char('a'));
+
+    assert!(effects.is_empty());
+    assert!(
+        matches!(&state.overlay, Some(Overlay::Message(message)) if message.title == "Read-only connection"),
+        "{:?}",
+        state.overlay
+    );
+    let Outcome::Rejected { reason } = state.log.entries().last().unwrap().outcome() else {
+        panic!("the refusal is on the trail");
+    };
+    assert!(reason.contains("read-only"), "{reason}");
+}
+
+#[test]
+fn a_write_on_a_writable_connection_is_asked_about_as_one() {
+    let mut state = planned_for("DELETE FROM shop.orders WHERE id = 7");
+    writable(&mut state);
+
+    press(&mut state, Key::Char('a'));
+
+    assert!(matches!(
+        &state.overlay,
+        Some(Overlay::Analyze(prompt)) if prompt.writes
+    ));
 }

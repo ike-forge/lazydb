@@ -124,6 +124,10 @@ pub enum OverlayView {
     Discard {
         message: String,
     },
+    Analyze {
+        message: String,
+        writes: bool,
+    },
     Failed(Message),
 }
 
@@ -507,7 +511,15 @@ fn overlay(state: &State) -> Option<OverlayView> {
         Overlay::Discard(discard) => Some(OverlayView::Discard {
             message: discard.message(),
         }),
+        Overlay::Analyze(analyze) => Some(analyze_view(analyze)),
         Overlay::Failed(message) => Some(OverlayView::Failed(message.clone())),
+    }
+}
+
+fn analyze_view(analyze: &crate::overlay::Analyze) -> OverlayView {
+    OverlayView::Analyze {
+        message: analyze.message(),
+        writes: analyze.writes,
     }
 }
 

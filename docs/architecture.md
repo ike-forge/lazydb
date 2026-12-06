@@ -153,6 +153,12 @@ share is its cost beyond its children's, of the root's; from 20% it is
 warning-coloured, from 50% danger. The domain draws the whole canvas; the
 renderer crops it with the selected node in view.
 
+`a` over a plan asks again with `ANALYZE`, which runs the statement. The
+posture answers first: a write on a read-only connection is refused and
+never asked about. Otherwise a modal asks every time, read or write, and an
+analyzed write is not rolled back. Actual rows and time are summed over
+loops; once analyzed, a node's share is of time rather than cost.
+
 ## 7. Paging
 
 Postgres has no resumable paging state: table browse is `LIMIT/OFFSET`

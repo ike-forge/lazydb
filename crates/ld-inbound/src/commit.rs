@@ -148,8 +148,40 @@ pub(crate) fn render_discard(
     pressed: Option<Press>,
     theme: Theme,
 ) -> Option<Modal> {
+    render_confirm(
+        frame,
+        &Confirm {
+            title: "Uncommitted changes",
+            message,
+            yes: "Quit and discard",
+            no: "Stay",
+            severity: Severity::Warning,
+        },
+        pressed,
+        theme,
+    )
+}
+
+/// A `y`/`n` question in a box; the buttons answer as their keys do.
+pub(crate) struct Confirm<'a> {
+    pub(crate) title: &'a str,
+    pub(crate) message: &'a str,
+    pub(crate) yes: &'a str,
+    pub(crate) no: &'a str,
+    pub(crate) severity: Severity,
+}
+
+pub(crate) fn render_confirm(
+    frame: &mut Frame,
+    confirm: &Confirm,
+    pressed: Option<Press>,
+    theme: Theme,
+) -> Option<Modal> {
     let width = MIN_WIDTH.min(frame.area().width);
-    let height = MIN_HEIGHT;
+    let inner_width = usize::from(width.saturating_sub(2 + 2 * PAD));
+    let wrapped = crate::wrap::plain(confirm.message, inner_width, 0);
+    // A blank line above and below the message, then the buttons.
+    let height = MIN_HEIGHT.max(u16::try_from(wrapped.len() + 5).unwrap_or(u16::MAX));
     if frame.area().width < width || frame.area().height < height {
         return None;
     }
@@ -162,8 +194,8 @@ pub(crate) fn render_discard(
     );
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
-        .border_style(theme.style(Token::Severity(Severity::Warning)))
-        .title("Uncommitted changes");
+        .border_style(theme.style(Token::Severity(confirm.severity)))
+        .title(confirm.title);
     let inner = block.inner(area).inner(Margin {
         horizontal: PAD,
         vertical: 0,
@@ -174,16 +206,12 @@ pub(crate) fn render_discard(
     frame.render_widget(block, area);
 
     let mut lines = vec![Line::default()];
-    lines.extend(
-        crate::wrap::plain(message, usize::from(inner.width), 0)
-            .into_iter()
-            .map(Line::from),
-    );
+    lines.extend(wrapped.into_iter().map(Line::from));
     lines.push(Line::default());
     let buttons = crate::drop::keys(
         &[
-            Button::new(Key::Char('y'), "Quit and discard", true),
-            Button::new(Key::Char('n'), "Stay", true),
+            Button::new(Key::Char('y'), confirm.yes, true),
+            Button::new(Key::Char('n'), confirm.no, true),
         ],
         pressed,
         theme,

@@ -5,6 +5,7 @@ use crate::log::{Outcome, Trace};
 use crate::model::{ConnId, DbError, Page, QueryId, Statement};
 use crate::overlay::Message;
 use crate::panel::Panel;
+use crate::plan::Analysis;
 use crate::state::State;
 use crate::style::Severity;
 use crate::tree::Node;
@@ -267,7 +268,7 @@ pub(super) fn explain(state: &mut State) -> Vec<Effect> {
     if crate::plan::is_explain(&sql) {
         return run(state);
     }
-    let Some(stmt) = crate::plan::explaining(state.engine(), &sql) else {
+    let Some(stmt) = crate::plan::explaining(state.engine(), &sql, Analysis::Estimated) else {
         state.notify(
             Severity::Info,
             format!("{} has no query plans", state.engine().label()),
@@ -276,7 +277,7 @@ pub(super) fn explain(state: &mut State) -> Vec<Effect> {
     };
 
     state.focus_on(Panel::Contents);
-    submit_into_contents(state, Subject::Plan(sql), stmt)
+    submit_into_contents(state, Subject::Plan(sql, Analysis::Estimated), stmt)
 }
 
 /// Only the buffer: reading a table from the tree is not something the user

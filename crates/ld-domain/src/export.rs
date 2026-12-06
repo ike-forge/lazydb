@@ -640,7 +640,7 @@ impl ExportForm {
                 "Export query {}",
                 cut(&self.subject.label())
             ))],
-            Subject::Plan(_) => vec![Segment::plain(format!(
+            Subject::Plan(..) => vec![Segment::plain(format!(
                 "Export the plan of {}",
                 cut(&self.subject.label())
             ))],
@@ -671,7 +671,7 @@ fn stem(subject: &Subject) -> String {
     match subject {
         Subject::Table(table) => table.qualified(),
         Subject::Typed(_) => "query".to_owned(),
-        Subject::Plan(_) => "plan".to_owned(),
+        Subject::Plan(..) => "plan".to_owned(),
     }
 }
 

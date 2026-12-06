@@ -312,6 +312,11 @@ const CONTENTS: &[Command] = &[
         "plan graph or tree",
         Run::In(Panel::Contents),
     ),
+    Command::new(
+        &[Stroke::key(Key::Char('a'))],
+        "analyze the plan",
+        Run::In(Panel::Contents),
+    ),
     // Inert: they answer in column mode alone.
     Command::new(
         &[Stroke::key(Key::Char('s'))],

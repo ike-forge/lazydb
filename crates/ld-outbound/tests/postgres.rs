@@ -583,6 +583,7 @@ async fn a_plan_reads_back_as_a_tree_of_nodes() {
     let stmt = ld_domain::plan::explaining(
         ld_domain::Engine::Postgres,
         "SELECT count(*) FROM shop.order_line",
+        ld_domain::plan::Analysis::Estimated,
     )
     .unwrap();
 

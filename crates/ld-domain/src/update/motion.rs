@@ -201,6 +201,7 @@ pub(super) fn fits(overlay: &Overlay, geometry: Geometry, config: &Config) -> bo
         | Overlay::Search(_)
         | Overlay::Filter(_)
         | Overlay::Discard(_)
+        | Overlay::Analyze(_)
         | Overlay::Failed(_) => true,
     }
 }

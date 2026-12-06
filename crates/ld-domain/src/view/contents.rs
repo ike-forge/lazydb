@@ -168,8 +168,14 @@ fn named(engine: Engine, base: &str, subject: &Subject, count: Option<String>) -
     match subject {
         Subject::Table(table) => segments.extend(table.segments()),
         Subject::Typed(sql) => segments.extend(crate::sql::issued(engine, sql)),
-        Subject::Plan(sql) => {
-            segments.push(Segment::styled("plan of ", Token::Muted));
+        Subject::Plan(sql, analysis) => {
+            segments.push(Segment::styled(
+                match analysis {
+                    crate::plan::Analysis::Estimated => "plan of ",
+                    crate::plan::Analysis::Analyzed => "analyzed plan of ",
+                },
+                Token::Muted,
+            ));
             segments.extend(crate::sql::issued(engine, sql));
         }
     }
@@ -465,7 +471,7 @@ fn grid_table(state: &State, subject: &Subject) -> Option<TableRef> {
     match subject {
         Subject::Table(table) => Some(table.clone()),
         // Its rows are nodes, not the table's.
-        Subject::Plan(_) => None,
+        Subject::Plan(..) => None,
         Subject::Typed(sql) => {
             let name = crate::sql::sole_table(state.engine(), sql)?;
 

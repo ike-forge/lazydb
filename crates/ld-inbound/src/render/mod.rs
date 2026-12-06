@@ -4,7 +4,7 @@ use ld_domain::ViewModel;
 use ld_domain::contents::Zoom;
 use ld_domain::geometry::Geometry;
 use ld_domain::panel::Panel;
-use ld_domain::style::Token;
+use ld_domain::style::{Severity, Token};
 use ld_domain::view::{OverlayView, PanelBody, PanelTitle, Tab};
 use ld_domain::viewport::Span as Selection;
 use ratatui::Frame;
@@ -298,6 +298,7 @@ fn render_overlay(frame: &mut Frame, view: &ViewModel, hint_bar: Rect, theme: Th
             | OverlayView::Export(_)
             | OverlayView::Commit(_)
             | OverlayView::Discard { .. }
+            | OverlayView::Analyze { .. }
             | OverlayView::Failed(_),
         ) => return render_measured(frame, view, theme),
         None => {}
@@ -346,6 +347,25 @@ fn render_measured(frame: &mut Frame, view: &ViewModel, theme: Theme) -> Wrapped
         },
         Some(OverlayView::Discard { message }) => Wrapped {
             modal: crate::commit::render_discard(frame, message, pressed, theme),
+            ..Wrapped::default()
+        },
+        Some(OverlayView::Analyze { message, writes }) => Wrapped {
+            modal: crate::commit::render_confirm(
+                frame,
+                &crate::commit::Confirm {
+                    title: "Run the statement?",
+                    message,
+                    yes: "Run it",
+                    no: "Cancel",
+                    severity: if *writes {
+                        Severity::Danger
+                    } else {
+                        Severity::Warning
+                    },
+                },
+                pressed,
+                theme,
+            ),
             ..Wrapped::default()
         },
         _ => Wrapped::default(),
@@ -407,7 +427,8 @@ fn dims_the_panels(overlay: Option<&OverlayView>) -> bool {
             | OverlayView::Inspect(_)
             // Both count their own edits.
             | OverlayView::Commit(_)
-            | OverlayView::Discard { .. },
+            | OverlayView::Discard { .. }
+            | OverlayView::Analyze { .. },
         ) => true,
         Some(OverlayView::Search { .. } | OverlayView::Export(_) | OverlayView::Filter { .. })
         | None => false,

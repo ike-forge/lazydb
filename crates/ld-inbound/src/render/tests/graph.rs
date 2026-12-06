@@ -2,6 +2,7 @@ use super::*;
 use ld_domain::config::MaxColumnWidth;
 use ld_domain::contents::{PlanView, Zoom};
 use ld_domain::model::{QueryId, Row};
+use ld_domain::plan::Analysis;
 
 const JOIN: &str = r#"[{"Plan": {
     "Node Type": "Hash Join", "Join Type": "Left",
@@ -25,8 +26,9 @@ fn graphed() -> State {
     let sql = "SELECT * FROM shop.orders";
     state.contents.requested(
         query,
-        Subject::Plan(sql.to_owned()),
-        ld_domain::plan::explaining(ld_domain::Engine::Postgres, sql).expect("Postgres plans"),
+        Subject::Plan(sql.to_owned(), Analysis::Estimated),
+        ld_domain::plan::explaining(ld_domain::Engine::Postgres, sql, Analysis::Estimated)
+            .expect("Postgres plans"),
     );
     state.contents.page_ready(
         query,

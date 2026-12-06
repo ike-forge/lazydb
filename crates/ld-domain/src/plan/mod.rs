@@ -10,14 +10,27 @@ use serde::Deserialize;
 use crate::engine::Engine;
 use crate::model::{Page, Row, Statement, Value};
 
+/// Whether the server ran the statement to time it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Analysis {
+    #[default]
+    Estimated,
+    /// `EXPLAIN ANALYZE`: the statement ran, writes included.
+    Analyzed,
+}
+
 /// The statement that asks `engine` for `sql`'s plan; `None` where it has
 /// none.
 #[must_use]
-pub fn explaining(engine: Engine, sql: &str) -> Option<Statement> {
+pub fn explaining(engine: Engine, sql: &str, analysis: Analysis) -> Option<Statement> {
+    let options = match analysis {
+        Analysis::Estimated => "FORMAT JSON",
+        Analysis::Analyzed => "ANALYZE, FORMAT JSON",
+    };
     match engine {
         Engine::Postgres => Some(Statement::typed(
             engine,
-            &format!("EXPLAIN (FORMAT JSON) {sql}"),
+            &format!("EXPLAIN ({options}) {sql}"),
         )),
         Engine::Cassandra => None,
     }
@@ -47,7 +60,17 @@ pub struct Node {
     pub total_cost: f64,
     pub rows: u64,
     pub width: u64,
+    /// Only once analyzed.
+    pub actual: Option<Actual>,
     pub children: Vec<Self>,
+}
+
+/// Over every loop: Postgres reports rows and time per loop.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Actual {
+    pub rows: f64,
+    pub loops: f64,
+    pub ms: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -59,6 +82,7 @@ pub enum PlanError {
 }
 
 pub const COLUMNS: [&str; 5] = ["node", "startup cost", "total cost", "rows", "width"];
+pub const ANALYZED_COLUMNS: [&str; 3] = ["actual rows", "loops", "actual ms"];
 
 impl Plan {
     /// `page` is the one-cell answer to [`explaining`]'s statement.
@@ -88,18 +112,27 @@ impl Plan {
         out
     }
 
-    /// What `node` costs beyond its children, of the whole plan's cost, in
-    /// percent. A `Limit` costs less than its child, so it floors at zero.
+    #[must_use]
+    pub const fn analyzed(&self) -> bool {
+        self.root.actual.is_some()
+    }
+
+    /// What `node` spends beyond its children, of the whole plan, in percent:
+    /// time once analyzed, cost before. A `Limit` costs less than its child,
+    /// so it floors at zero.
     #[must_use]
     pub fn share(&self, node: &Node) -> u8 {
-        let children: f64 = node.children.iter().map(|child| child.total_cost).sum();
-        let own = (node.total_cost - children).max(0.0);
-        if self.root.total_cost <= 0.0 {
+        let spent = |node: &Node| match node.actual {
+            Some(actual) => actual.ms,
+            None => node.total_cost,
+        };
+        let children: f64 = node.children.iter().map(spent).sum();
+        let own = (spent(node) - children).max(0.0);
+        let whole = spent(&self.root);
+        if whole <= 0.0 {
             return 0;
         }
-        let percent = (own / self.root.total_cost * 100.0)
-            .round()
-            .clamp(0.0, 100.0);
+        let percent = (own / whole * 100.0).round().clamp(0.0, 100.0);
 
         #[allow(
             clippy::cast_possible_truncation,
@@ -116,9 +149,18 @@ impl Plan {
     pub fn page(&self) -> Page {
         let mut rows = Vec::new();
         self.root.rows(&mut String::new(), None, &mut rows);
+        let analyzed: &[&str] = if self.analyzed() {
+            &ANALYZED_COLUMNS
+        } else {
+            &[]
+        };
 
         Page {
-            columns: COLUMNS.iter().map(|&column| column.to_owned()).collect(),
+            columns: COLUMNS
+                .iter()
+                .chain(analyzed)
+                .map(|&column| column.to_owned())
+                .collect(),
             rows,
             next: None,
         }
@@ -161,15 +203,21 @@ impl Node {
             Some(true) => "└─ ",
             Some(false) => "├─ ",
         };
-        out.push(Row {
-            values: vec![
-                Value::Text(format!("{prefix}{branch}{}", self.label())),
-                Value::Numeric(format!("{:.2}", self.startup_cost)),
-                Value::Numeric(format!("{:.2}", self.total_cost)),
-                Value::Int(i64::try_from(self.rows).unwrap_or(i64::MAX)),
-                Value::Int(i64::try_from(self.width).unwrap_or(i64::MAX)),
-            ],
-        });
+        let mut values = vec![
+            Value::Text(format!("{prefix}{branch}{}", self.label())),
+            Value::Numeric(format!("{:.2}", self.startup_cost)),
+            Value::Numeric(format!("{:.2}", self.total_cost)),
+            Value::Int(i64::try_from(self.rows).unwrap_or(i64::MAX)),
+            Value::Int(i64::try_from(self.width).unwrap_or(i64::MAX)),
+        ];
+        if let Some(actual) = self.actual {
+            values.extend([
+                Value::Numeric(format!("{:.0}", actual.rows)),
+                Value::Numeric(format!("{:.0}", actual.loops)),
+                Value::Numeric(format!("{:.3}", actual.ms)),
+            ]);
+        }
+        out.push(Row { values });
 
         let kept = prefix.len();
         match last {
@@ -220,6 +268,12 @@ struct PgNode {
     rows: u64,
     #[serde(rename = "Plan Width")]
     width: u64,
+    #[serde(rename = "Actual Rows")]
+    actual_rows: Option<f64>,
+    #[serde(rename = "Actual Loops")]
+    actual_loops: Option<f64>,
+    #[serde(rename = "Actual Total Time")]
+    actual_ms: Option<f64>,
     #[serde(rename = "Plans", default)]
     children: Vec<Self>,
 }
@@ -244,6 +298,12 @@ impl PgNode {
             total_cost: self.total_cost,
             rows: self.rows,
             width: self.width,
+            // A node that never ran reports zero loops and no time.
+            actual: self.actual_loops.map(|loops| Actual {
+                rows: self.actual_rows.unwrap_or(0.0) * loops,
+                loops,
+                ms: self.actual_ms.unwrap_or(0.0) * loops,
+            }),
             children: self.children.into_iter().map(Self::into_node).collect(),
         }
     }
@@ -371,15 +431,39 @@ mod tests {
 
     #[test]
     fn postgres_is_asked_for_json_and_cassandra_for_nothing() {
-        let stmt =
-            explaining(Engine::Postgres, "SELECT * FROM shop.orders").expect("Postgres plans");
+        let stmt = explaining(
+            Engine::Postgres,
+            "SELECT * FROM shop.orders",
+            Analysis::Estimated,
+        )
+        .expect("Postgres plans");
         assert_eq!(stmt.sql, "EXPLAIN (FORMAT JSON) SELECT * FROM shop.orders");
         assert!(!stmt.mutates());
 
         assert_eq!(
-            explaining(Engine::Cassandra, "SELECT * FROM shop.orders"),
+            explaining(
+                Engine::Cassandra,
+                "SELECT * FROM shop.orders",
+                Analysis::Estimated
+            ),
             None
         );
+    }
+
+    #[test]
+    fn an_analysis_runs_the_statement_and_a_write_is_classed_as_one() {
+        let read =
+            explaining(Engine::Postgres, "SELECT 1", Analysis::Analyzed).expect("Postgres plans");
+        assert_eq!(read.sql, "EXPLAIN (ANALYZE, FORMAT JSON) SELECT 1");
+        assert!(!read.mutates());
+
+        let write = explaining(
+            Engine::Postgres,
+            "DELETE FROM shop.orders",
+            Analysis::Analyzed,
+        )
+        .expect("Postgres plans");
+        assert!(write.mutates(), "the posture gate must see the write");
     }
 
     #[test]
@@ -432,6 +516,7 @@ mod tests {
             total_cost: 0.0,
             rows: 0,
             width: 0,
+            actual: None,
             children: Vec::new(),
         };
         let plan = Plan {
@@ -482,6 +567,80 @@ mod tests {
         assert_eq!(
             Plan::from_page(Engine::Postgres, &answer("[]")),
             Err(PlanError::Missing)
+        );
+    }
+}
+
+#[cfg(test)]
+mod analyzed {
+    use super::*;
+
+    const ANALYZED: &str = r#"[{"Plan": {
+        "Node Type": "Nested Loop", "Join Type": "Inner",
+        "Startup Cost": 0, "Total Cost": 50, "Plan Rows": 10, "Plan Width": 8,
+        "Actual Startup Time": 0.01, "Actual Total Time": 4.0,
+        "Actual Rows": 12, "Actual Loops": 1,
+        "Plans": [
+            {"Node Type": "Seq Scan", "Relation Name": "orders", "Alias": "orders",
+             "Startup Cost": 0, "Total Cost": 10, "Plan Rows": 3, "Plan Width": 8,
+             "Actual Total Time": 0.5, "Actual Rows": 3, "Actual Loops": 1},
+            {"Node Type": "Index Scan", "Index Name": "line_pkey",
+             "Relation Name": "line", "Alias": "line",
+             "Startup Cost": 0, "Total Cost": 40, "Plan Rows": 4, "Plan Width": 8,
+             "Actual Total Time": 1.0, "Actual Rows": 4, "Actual Loops": 3}
+        ]
+    }, "Planning Time": 0.1, "Execution Time": 4.2}]"#;
+
+    fn plan() -> Plan {
+        Plan::from_page(
+            Engine::Postgres,
+            &Page {
+                columns: vec!["QUERY PLAN".to_owned()],
+                rows: vec![Row {
+                    values: vec![Value::Json(ANALYZED.to_owned())],
+                }],
+                next: None,
+            },
+        )
+        .expect("a plan")
+    }
+
+    #[test]
+    fn actual_rows_and_time_are_counted_over_every_loop() {
+        let plan = plan();
+
+        assert_eq!(
+            plan.root.children[1].actual,
+            Some(Actual {
+                rows: 12.0,
+                loops: 3.0,
+                ms: 3.0
+            })
+        );
+        assert!(plan.analyzed());
+    }
+
+    #[test]
+    fn an_analyzed_share_is_of_time_not_cost() {
+        let plan = plan();
+
+        assert_eq!(plan.share(&plan.root.children[1]), 75);
+        assert_eq!(plan.share(&plan.root.children[0]), 13);
+        assert_eq!(plan.share(&plan.root), 13);
+    }
+
+    #[test]
+    fn an_analyzed_tree_adds_its_actual_columns() {
+        let page = plan().page();
+
+        assert_eq!(page.columns.len(), COLUMNS.len() + ANALYZED_COLUMNS.len());
+        assert_eq!(
+            page.rows[2].values[5..],
+            [
+                Value::Numeric("12".to_owned()),
+                Value::Numeric("3".to_owned()),
+                Value::Numeric("3.000".to_owned()),
+            ]
         );
     }
 }

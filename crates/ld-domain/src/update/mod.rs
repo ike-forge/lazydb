@@ -25,6 +25,7 @@ use crate::tree::Node;
 use std::num::NonZeroUsize;
 use std::time::Duration;
 
+mod analyze;
 mod buffers;
 mod commit;
 mod connections;

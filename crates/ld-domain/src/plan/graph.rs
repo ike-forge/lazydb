@@ -119,9 +119,9 @@ impl Texts {
         Self {
             operation: node.operation.clone(),
             detail: node.detail.clone().unwrap_or_default(),
-            rows: match node.rows {
-                1 => "1 row".to_owned(),
-                rows => format!("{rows} rows"),
+            rows: match node.actual {
+                Some(actual) => format!("{} · {}", rows(whole(actual.rows)), millis(actual.ms)),
+                None => rows(node.rows),
             },
             share: format!("{share}%"),
             heat: match share {
@@ -232,6 +232,31 @@ fn edges(
     }
 }
 
+fn rows(count: u64) -> String {
+    match count {
+        1 => "1 row".to_owned(),
+        count => format!("{count} rows"),
+    }
+}
+
+/// Postgres averages rows over loops; multiplied back, they are whole again.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a count of rows: whole, and never negative"
+)]
+const fn whole(rows: f64) -> u64 {
+    rows.round() as u64
+}
+
+fn millis(ms: f64) -> String {
+    match ms {
+        ..10.0 => format!("{ms:.2} ms"),
+        ..1000.0 => format!("{ms:.1} ms"),
+        _ => format!("{:.1} s", ms / 1000.0),
+    }
+}
+
 fn write(canvas: &mut [Vec<Cell>], y: usize, x: usize, text: &str, token: Option<Token>) {
     for (offset, character) in text.chars().enumerate() {
         canvas[y][x + offset] = (character, token);
@@ -281,6 +306,7 @@ mod tests {
             total_cost: total,
             rows: 10,
             width: 4,
+            actual: None,
             children,
         }
     }
@@ -403,5 +429,36 @@ mod tests {
 
         assert_eq!(graph.boxes[0].width, MAX_INNER + 4);
         assert!(text(&graph)[2].contains("…"), "{:?}", text(&graph));
+    }
+}
+
+#[cfg(test)]
+mod analyzed {
+    use super::super::Actual;
+    use super::*;
+
+    #[test]
+    fn an_analyzed_node_shows_what_ran_and_how_long_it_took() {
+        let plan = Plan {
+            root: Node {
+                operation: "Seq Scan".to_owned(),
+                detail: Some("on orders".to_owned()),
+                startup_cost: 0.0,
+                total_cost: 10.0,
+                rows: 3,
+                width: 8,
+                actual: Some(Actual {
+                    rows: 1204.0,
+                    loops: 1.0,
+                    ms: 12.34,
+                }),
+                children: Vec::new(),
+            },
+        };
+
+        let graph = Graph::draw(&plan, 0);
+
+        let third: String = graph.lines[3].iter().map(|s| s.text.as_str()).collect();
+        assert_eq!(third, "│ 1204 rows · 12.3 ms 100% │");
     }
 }

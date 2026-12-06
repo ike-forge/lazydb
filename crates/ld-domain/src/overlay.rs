@@ -14,6 +14,28 @@ use crate::style::Severity;
 use crate::theme::ThemeChoice;
 use crate::viewport::Cursor;
 
+/// Built only past the posture gate: a read-only connection never asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Analyze {
+    pub sql: String,
+    pub writes: bool,
+}
+
+impl Analyze {
+    #[must_use]
+    pub fn message(&self) -> String {
+        let runs = "EXPLAIN ANALYZE runs the statement for real to time it.";
+        if self.writes {
+            format!(
+                "{runs} It writes: its changes are made as if you ran it, \
+                 and an open transaction holds them until COMMIT or ROLLBACK."
+            )
+        } else {
+            format!("{runs} It reads only, but it takes as long as the query does.")
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
     pub title: String,
@@ -61,6 +83,9 @@ pub enum Overlay {
     Commit(CommitPrompt),
     /// Not a `Message`: answering it ends the process.
     Discard(Discard),
+    /// Asked before every `EXPLAIN ANALYZE`, read or write: it runs the
+    /// statement.
+    Analyze(Analyze),
     /// A connection or its catalog failed, so there is no application to
     /// return to: `⏎` and `esc` lead back to the picker, `q` out.
     Failed(Message),

@@ -66,6 +66,11 @@ pub(super) const FIELD: &[Binding] = &[Binding::new(&[ENTER], "save"), CANCEL];
 
 pub(super) const COMMIT: &[Binding] = &[Binding::new(&[key('y')], "write them"), NO];
 
+pub(super) const ANALYZE_PROMPT: &[Binding] = &[
+    Binding::new(&[key('y')], "run it"),
+    Binding::new(&[key('n'), ESC], "cancel"),
+];
+
 pub(super) const DISCARD: &[Binding] = &[
     Binding::new(&[key('y')], "quit and discard"),
     Binding::new(&[key('n'), ESC], "stay"),
@@ -168,6 +173,8 @@ pub(super) const DELETE: Binding = Binding::new(&[key('d')], "delete");
 pub(super) const INSERT_ROW: Binding = Binding::new(&[key('i')], "insert");
 pub(super) const MODE: Binding = Binding::new(&[key('m')], "mode");
 pub(super) const ZOOM: Binding = Binding::new(&[key('z')], "zoom");
+/// Only over a plan.
+pub(super) const ANALYZE: Binding = Binding::new(&[key('a')], "analyze");
 /// One of the two, and only over a plan: the action names the view `t` shows.
 pub(super) const GRAPH: Binding = Binding::new(&[key('t')], "graph");
 pub(super) const TREE: Binding = Binding::new(&[key('t')], "tree");
@@ -206,6 +213,7 @@ const CONTENTS_HINTS: &[Binding] = &[
     MODE,
     GRAPH,
     TREE,
+    ANALYZE,
     ZOOM,
     SEARCH,
     SELECT,
@@ -224,6 +232,7 @@ const CONTENTS_COLUMN_HINTS: &[Binding] = &[
     MODE,
     GRAPH,
     TREE,
+    ANALYZE,
     ZOOM,
     SEARCH,
     SELECT,

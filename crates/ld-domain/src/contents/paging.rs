@@ -284,7 +284,7 @@ impl ContentsPanel {
     ) -> Landed {
         let page = match &self.state {
             ContentsState::Loading {
-                subject: subject @ Subject::Plan(_),
+                subject: subject @ Subject::Plan(..),
                 stmt,
                 ..
             } => match Plan::from_page(stmt.engine, &page) {

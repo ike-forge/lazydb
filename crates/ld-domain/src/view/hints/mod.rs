@@ -8,14 +8,14 @@ mod tests;
 
 use crate::contents::PlanView;
 use bindings::{
-    ABORT, CANCEL, CLEAR, CLEAR_FILTER, CLOSE, COMMIT, COMMIT_HINT, COMMIT_ROW, COMPLETE,
-    CONNECTIONS, CONNECTIONS_ALONE, CONNECTIONS_GLOBAL, COPY, COPY_LINE, DELETE, DELETE_TYPED,
-    DELETE_YES_NO, DIAGNOSTICS_GLOBAL, DISCARD, DONE, DROP, DROP_TYPED, DROP_YES_NO, EDIT, ENTER,
-    EVERY_PAGE, EXPORT, EXPORT_COPY, EXPORT_OVERWRITE, EXPORT_ROWS, FIELD, FILTER, FORGET,
-    FORGET_ARMED, FORMAT, GRAPH, HISTORY, HISTORY_GLOBAL, HISTORY_HINT, INSERT, INSERT_ROW,
-    INSPECT_GLOBAL, INSPECT_ROW, LEAVE, MODE, MOVE, NEXT_MATCH, NEXT_OPTION, NEXT_PAGE, NULL,
-    PALETTE_GLOBAL, PLAN, REFRESH, RUN, SAVE, SAVE_HINT, SAVE_OVERWRITE, SEARCH, SEARCH_GLOBAL,
-    SELECT, SORT, STOP, TOGGLE, TREE, UNSET,
+    ABORT, ANALYZE, ANALYZE_PROMPT, CANCEL, CLEAR, CLEAR_FILTER, CLOSE, COMMIT, COMMIT_HINT,
+    COMMIT_ROW, COMPLETE, CONNECTIONS, CONNECTIONS_ALONE, CONNECTIONS_GLOBAL, COPY, COPY_LINE,
+    DELETE, DELETE_TYPED, DELETE_YES_NO, DIAGNOSTICS_GLOBAL, DISCARD, DONE, DROP, DROP_TYPED,
+    DROP_YES_NO, EDIT, ENTER, EVERY_PAGE, EXPORT, EXPORT_COPY, EXPORT_OVERWRITE, EXPORT_ROWS,
+    FIELD, FILTER, FORGET, FORGET_ARMED, FORMAT, GRAPH, HISTORY, HISTORY_GLOBAL, HISTORY_HINT,
+    INSERT, INSERT_ROW, INSPECT_GLOBAL, INSPECT_ROW, LEAVE, MODE, MOVE, NEXT_MATCH, NEXT_OPTION,
+    NEXT_PAGE, NULL, PALETTE_GLOBAL, PLAN, REFRESH, RUN, SAVE, SAVE_HINT, SAVE_OVERWRITE, SEARCH,
+    SEARCH_GLOBAL, SELECT, SORT, STOP, TOGGLE, TREE, UNSET,
 };
 pub(crate) use bindings::{GLOBAL, THEMES, THEMES_GLOBAL};
 
@@ -126,6 +126,7 @@ fn overlay_bar(state: &State) -> Option<HintBar> {
         Overlay::Inspect(inspector) => inspect_bar(state, inspector),
         Overlay::Commit(_) => fixed(&[], COMMIT),
         Overlay::Discard(_) => fixed(&[], DISCARD),
+        Overlay::Analyze(_) => fixed(&[], ANALYZE_PROMPT),
         Overlay::Search(_) | Overlay::Filter(_) => fixed(&[], SEARCH_GLOBAL),
         Overlay::Export(form) => export_bar(form),
         Overlay::Drop(prompt) => drop_bar(prompt),
@@ -424,7 +425,11 @@ fn offers_view(state: &State, binding: &Binding) -> bool {
         (Some(_), PlanView::Tree) => Some(GRAPH),
         (Some(_), PlanView::Graph) => Some(TREE),
     };
-    !matches!(*binding, GRAPH | TREE) || shown == Some(*binding)
+    match *binding {
+        GRAPH | TREE => shown == Some(*binding),
+        ANALYZE => state.contents.plan().is_some(),
+        _ => true,
+    }
 }
 
 fn pages(binding: &Binding) -> bool {
