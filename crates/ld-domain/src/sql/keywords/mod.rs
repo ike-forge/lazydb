@@ -18,6 +18,8 @@ pub(crate) struct Vocabulary {
     pub properties: &'static [&'static str],
     /// Keywords that mean values, so drawn as literals.
     pub value_words: &'static [&'static str],
+    /// Usage order, not sorted: what completion ranks ahead of the alphabet.
+    pub common: &'static [&'static str],
 }
 
 const POSTGRES: Vocabulary = Vocabulary {
@@ -26,6 +28,7 @@ const POSTGRES: Vocabulary = Vocabulary {
     column_words: postgres::COLUMN_WORDS,
     properties: postgres::PROPERTIES,
     value_words: postgres::VALUE_WORDS,
+    common: postgres::COMMON,
 };
 
 const CASSANDRA: Vocabulary = Vocabulary {
@@ -34,6 +37,7 @@ const CASSANDRA: Vocabulary = Vocabulary {
     column_words: cassandra::COLUMN_WORDS,
     properties: cassandra::PROPERTIES,
     value_words: cassandra::VALUE_WORDS,
+    common: cassandra::COMMON,
 };
 
 pub(crate) const fn of(engine: Engine) -> &'static Vocabulary {
@@ -93,6 +97,17 @@ mod tests {
         assert!(is_keyword(Engine::Cassandra, "select"));
         assert!(is_keyword(Engine::Postgres, "SELECT"));
         assert!(is_keyword(Engine::Postgres, "SeLeCt"));
+    }
+
+    #[test]
+    fn every_common_word_is_a_keyword_and_listed_once() {
+        for engine in Engine::ALL {
+            let common = of(engine).common;
+            for (index, word) in common.iter().enumerate() {
+                assert!(is_keyword(engine, word), "{engine:?}: {word}");
+                assert!(!common[..index].contains(word), "{engine:?}: {word} twice");
+            }
+        }
     }
 
     #[test]

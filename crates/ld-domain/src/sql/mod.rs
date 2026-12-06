@@ -6,11 +6,12 @@ mod complete;
 mod format;
 mod keywords;
 mod lex;
+mod next;
 mod resolve;
 mod statements;
 mod templates;
 
-pub use complete::{Candidate, CandidateKind, Completion, suggest};
+pub use complete::{Candidate, CandidateKind, Completion, Trigger, suggest};
 pub use format::format;
 pub use resolve::{Analysis, Context, Expect, Name, Role, Statement};
 pub use statements::{Span, statements};

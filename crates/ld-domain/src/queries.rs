@@ -494,6 +494,7 @@ mod tests {
                 panel.buffer(),
                 Some(&schema),
                 Some("shop"),
+                crate::sql::Trigger::Typed,
             ));
         }
 
@@ -586,6 +587,7 @@ mod tests {
             panel.buffer(),
             Some(&schema()),
             Some("shop"),
+            crate::sql::Trigger::Typed,
         ));
         let cursor = panel.cursor();
 
