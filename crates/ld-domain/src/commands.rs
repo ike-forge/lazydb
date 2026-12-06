@@ -196,7 +196,7 @@ const TABLES: &[Command] = &[
     ),
     // Answers in Structure too, and moves focus to Results.
     Command::new(
-        &[Stroke::key(Key::Char('D'))],
+        &[Stroke::key(Key::Char('x'))],
         "show the DDL",
         Run::In(Panel::Objects),
     ),

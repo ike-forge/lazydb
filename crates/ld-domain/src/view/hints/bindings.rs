@@ -195,7 +195,7 @@ pub(super) const FORMAT: Binding = Binding::new(&[ctrl('f')], "format");
 const TABLES_HINTS: &[Binding] = &[OPEN, REFRESH, SHOW_DDL, SEARCH, DROP, SELECT];
 
 /// Greyed off a schema or table.
-pub(super) const SHOW_DDL: Binding = Binding::new(&[key('D')], "ddl");
+pub(super) const SHOW_DDL: Binding = Binding::new(&[key('x')], "ddl");
 
 /// The tabs are taught here: a panel's number focuses it, never a tab.
 const TABS: Binding = Binding::new(&[key('['), key(']')], "tab");

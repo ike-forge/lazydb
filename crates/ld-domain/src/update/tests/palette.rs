@@ -319,7 +319,7 @@ fn enter_on_an_inert_row_closes_the_palette_and_stops() {
     }
 }
 
-/// `D` is filed where it is pressed and shows its answer in Results.
+/// `x` is filed where it is pressed and shows its answer in Results.
 fn landing(command: &crate::commands::Command, panel: Panel) -> Panel {
     if command.binding.action == "show the DDL" {
         Panel::Contents

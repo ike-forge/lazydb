@@ -135,7 +135,7 @@ The bottom bar shows what the focused panel takes; `?` lists all of it.
 | `Ctrl-e` | Export rows; open `$EDITOR` from the editor |
 | `Ctrl-x` · `Ctrl-f` | Run the statement · format the buffer |
 | `Ctrl-p` | Show the statement's query plan, without running it (Postgres) |
-| `D` | Show the DDL of the schema or table under the cursor in Results, as text |
+| `x` | Show the DDL of the schema or table under the cursor in Results, as text |
 | `v` / `V` · `w` / `b` · `0` / `$` | Over DDL text: select characters / lines · next / previous word · line start / end |
 | `y` / `Y` | Over DDL text: copy the selection or the line / all of it |
 | `t` | Over a plan, switch between its tree and its graph; `h` / `l` walk the graph to a parent / first child |

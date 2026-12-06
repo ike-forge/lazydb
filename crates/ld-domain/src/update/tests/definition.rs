@@ -11,7 +11,7 @@ fn on_orders() -> State {
 
 fn shown() -> State {
     let mut state = on_orders();
-    press(&mut state, Key::Char('D'));
+    press(&mut state, Key::Char('x'));
     state
 }
 
@@ -20,7 +20,7 @@ fn at(state: &State) -> Point {
 }
 
 #[test]
-fn big_d_shows_the_tables_ddl_in_results_and_focuses_it() {
+fn x_shows_the_tables_ddl_in_results_and_focuses_it() {
     let state = shown();
 
     assert_eq!(state.focus(), Panel::Contents);
@@ -36,10 +36,10 @@ fn big_d_shows_the_tables_ddl_in_results_and_focuses_it() {
 }
 
 #[test]
-fn big_d_on_a_schema_shows_the_whole_schema() {
+fn x_on_a_schema_shows_the_whole_schema() {
     let mut state = browsing_tables(&[("shop", &["orders", "carts"])]);
 
-    press(&mut state, Key::Char('D'));
+    press(&mut state, Key::Char('x'));
 
     let page = state.contents.text().expect("text is shown");
     let whole = page.whole();
@@ -49,11 +49,11 @@ fn big_d_on_a_schema_shows_the_whole_schema() {
 }
 
 #[test]
-fn big_d_from_structure_shows_what_structure_shows() {
+fn x_from_structure_shows_what_structure_shows() {
     let mut state = on_orders();
     state.focus_on(Panel::Structure);
 
-    press(&mut state, Key::Char('D'));
+    press(&mut state, Key::Char('x'));
 
     assert!(state.contents.text().is_some());
 }

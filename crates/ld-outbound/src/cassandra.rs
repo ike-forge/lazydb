@@ -14,10 +14,11 @@ use ld_domain::config::{
     CassandraTarget, ConnectionConfig, Consistency, Discovery, DriverConfig, PageSize, Target, Tls,
 };
 use ld_domain::connection::Transaction;
-use ld_domain::introspection::cassandra::{COLUMNS, INDEXES, KEYSPACES, TABLES, VIEWS};
+use ld_domain::introspection::cassandra::{COLUMNS, INDEXES, KEYSPACES, TABLES, TYPES, VIEWS};
 use ld_domain::model::{
     Catalog, Column, ColumnKind, ConnId, DbError, Index, KeyColumn, KeyRole, Options, Page,
-    PagingState, PrimaryKey, RelationKind, Row, Schema, SortOrder, Statement, Table, Value,
+    PagingState, PrimaryKey, RelationKind, Row, Schema, SortOrder, Statement, Table, UserType,
+    Value,
 };
 use ld_domain::ports::Database;
 use ld_domain::posture::Posture;
@@ -225,12 +226,13 @@ impl Database for Cassandra {
                     .map_err(|error| DbError::Other(error.to_string()))
             }
         };
-        let (keyspaces, tables, columns, indexes, views) = tokio::try_join!(
+        let (keyspaces, tables, columns, indexes, views, types) = tokio::try_join!(
             read(KEYSPACES),
             read(TABLES),
             read(COLUMNS),
             read(INDEXES),
             read(VIEWS),
+            read(TYPES),
         )?;
         let other = |error: scylla::errors::DeserializationError| DbError::Other(error.to_string());
         let collect = |error: scylla::errors::RowsError| DbError::Other(error.to_string());
@@ -278,6 +280,20 @@ impl Database for Cassandra {
                 })
                 .collect::<Result<_, _>>()?,
             views: named(&views)?,
+            types: types
+                .rows::<(String, String, Vec<String>, Vec<String>)>()
+                .map_err(collect)?
+                .map(|row| {
+                    row.map(|(keyspace, name, field_names, field_types)| TypeRow {
+                        keyspace,
+                        user_type: UserType {
+                            name,
+                            fields: field_names.into_iter().zip(field_types).collect(),
+                        },
+                    })
+                    .map_err(other)
+                })
+                .collect::<Result<_, _>>()?,
         };
 
         Ok(catalog(rows))
@@ -400,6 +416,13 @@ struct Rows {
     columns: Vec<ColumnRow>,
     indexes: Vec<IndexRow>,
     views: Vec<Named>,
+    types: Vec<TypeRow>,
+}
+
+#[derive(Debug)]
+struct TypeRow {
+    keyspace: String,
+    user_type: UserType,
 }
 
 fn text(row: &Named, column: &str) -> String {
@@ -486,11 +509,9 @@ struct View {
     filter: Option<String>,
 }
 
-/// A table whose columns raced a DDL change between the reads has no key, and
-/// is listed keyless rather than dropping the whole catalog.
-fn catalog(rows: Rows) -> Catalog {
+/// Each keyspace with its types: the tables come after.
+fn keyspaces(rows: &[Named], types: Vec<TypeRow>) -> BTreeMap<String, Schema> {
     let mut schemas: BTreeMap<String, Schema> = rows
-        .keyspaces
         .iter()
         .map(|row| {
             let name = text(row, "keyspace_name");
@@ -501,6 +522,21 @@ fn catalog(rows: Rows) -> Catalog {
             (name, schema)
         })
         .collect();
+
+    for row in types {
+        if let Some(schema) = schemas.get_mut(&row.keyspace) {
+            schema
+                .types
+                .insert(row.user_type.name.clone(), row.user_type);
+        }
+    }
+    schemas
+}
+
+/// A table whose columns raced a DDL change between the reads has no key, and
+/// is listed keyless rather than dropping the whole catalog.
+fn catalog(rows: Rows) -> Catalog {
+    let mut schemas = keyspaces(&rows.keyspaces, rows.types);
 
     let mut columns: BTreeMap<(String, String), Vec<ColumnRow>> = BTreeMap::new();
     for row in rows.columns {
@@ -745,8 +781,25 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_keyspaces_types_are_kept_on_it() {
+        let catalog = catalog(readings());
+
+        assert_eq!(
+            catalog.schemas["iot"].types["site"].fields,
+            [("name".to_owned(), "text".to_owned())]
+        );
+    }
+
     fn readings() -> Rows {
         Rows {
+            types: vec![TypeRow {
+                keyspace: "iot".to_owned(),
+                user_type: UserType {
+                    name: "site".to_owned(),
+                    fields: vec![("name".to_owned(), "text".to_owned())],
+                },
+            }],
             keyspaces: vec![
                 {
                     let mut iot = named(&[("keyspace_name", "iot")]);

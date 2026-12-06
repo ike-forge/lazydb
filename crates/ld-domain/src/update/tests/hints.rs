@@ -276,7 +276,7 @@ fn sweep_fixtures() -> Vec<State> {
 fn ddl_text(geometry: Geometry) -> [State; 2] {
     let mut text = browsing_tables(&[("shop", &["orders"])]);
     text.geometry = geometry;
-    press(&mut text, Key::Char('D'));
+    press(&mut text, Key::Char('x'));
     let mut inside = text.clone();
     press(&mut inside, Key::Char('w'));
     press(&mut inside, Key::Char('w'));
