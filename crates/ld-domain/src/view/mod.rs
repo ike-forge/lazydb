@@ -633,6 +633,7 @@ pub enum PanelBody {
         lines: Vec<Vec<Segment>>,
         /// `None` where a filter hid the cursor's node.
         selected: Option<crate::plan::Placed>,
+        veil: Option<crate::plan::Veil>,
     },
     Log {
         rows: Vec<LogRow>,

@@ -185,8 +185,13 @@ pub(crate) fn render(
             Some(details_body(frame, area, &view, theme))
         }
         PanelBody::Editor { .. } => Some(editor_body(frame, area, body, focused, theme)),
-        PanelBody::Graph { lines, selected } => {
-            let (extent, columns) = crate::graph::render(frame, area, lines, *selected, theme);
+        PanelBody::Graph {
+            lines,
+            selected,
+            veil,
+        } => {
+            let (extent, columns) =
+                crate::graph::render(frame, area, lines, (*selected, *veil), theme);
             Some(Body {
                 extent,
                 columns: Some(columns),

@@ -28,6 +28,8 @@ pub struct Graph {
     pub lines: Vec<Vec<Segment>>,
     /// In [`Plan::flat`] order.
     pub boxes: Vec<Placed>,
+    /// While the graph reveals itself.
+    pub veil: Option<Veil>,
 }
 
 pub(super) type Cell = (char, Option<Token>);
@@ -46,40 +48,50 @@ const FRAMES_PER_SECOND: u32 = 1000 / crate::slide::FRAME_MS as u32;
 /// A second per ten levels, from one to five.
 const LEVELS_PER_SECOND: u32 = 10;
 const MAX_REVEAL_SECONDS: u32 = 5;
-/// A level stays faint for its share of the reveal, within these.
-const MIN_FADE: u32 = FRAMES_PER_SECOND / 5;
-const MAX_FADE: u32 = FRAMES_PER_SECOND / 2;
 /// Past this frame any plan is wholly revealed.
-pub const SETTLED_FRAMES: u32 = MAX_REVEAL_SECONDS * FRAMES_PER_SECOND + MAX_FADE;
+pub const SETTLED_FRAMES: u32 = MAX_REVEAL_SECONDS * FRAMES_PER_SECOND;
+/// How many columns the reveal's front takes to go from unseen to whole.
+const SOFT: usize = 16;
 /// A hot box's border is lit for this many frames, then dark as long.
 const PULSE_FRAMES: u32 = 30;
 
+/// The reveal: a soft front sweeping left to right. Columns at or past
+/// `front` are not drawn yet; the `soft` columns behind it are partly drawn.
+/// The renderer blends them into the background.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Shown {
-    Hidden,
-    Fading,
-    Whole,
+pub struct Veil {
+    pub front: usize,
+    pub soft: usize,
 }
 
-/// Left to right, a level at a time, as the graph reads.
-fn shown(depth: usize, levels: usize, clock: Clock) -> Shown {
-    let Clock::At(frame) = clock else {
-        // A running plan was on screen already.
-        return Shown::Whole;
-    };
-    let levels = u32::try_from(levels).unwrap_or(u32::MAX).max(1);
-    let depth = u32::try_from(depth).unwrap_or(u32::MAX);
-    let seconds = levels
-        .div_ceil(LEVELS_PER_SECOND)
-        .clamp(1, MAX_REVEAL_SECONDS);
-    let total = seconds * FRAMES_PER_SECOND;
-    let appears = depth.saturating_mul(total) / levels;
-    let fade = (total / levels).clamp(MIN_FADE, MAX_FADE);
+impl Veil {
+    /// How much of column `x` is drawn, in percent.
+    #[must_use]
+    pub fn opacity(self, x: usize) -> u8 {
+        let behind = self.front.saturating_sub(x);
+        if behind >= self.soft {
+            return 100;
+        }
+        u8::try_from(behind * 100 / self.soft.max(1)).unwrap_or(100)
+    }
 
-    match frame.checked_sub(appears) {
-        None => Shown::Hidden,
-        Some(since) if since < fade => Shown::Fading,
-        Some(_) => Shown::Whole,
+    /// Eased out: quick to start, settling gently. `None` once it is past.
+    fn at(frame: u32, width: usize, levels: usize) -> Option<Self> {
+        let levels = u32::try_from(levels).unwrap_or(u32::MAX);
+        let seconds = levels
+            .div_ceil(LEVELS_PER_SECOND)
+            .clamp(1, MAX_REVEAL_SECONDS);
+        let total = u64::from(seconds * FRAMES_PER_SECOND);
+        let left = total
+            .checked_sub(u64::from(frame))
+            .filter(|&left| left > 0)?;
+        let travel = u64::try_from(width + SOFT).unwrap_or(u64::MAX);
+        let front = travel - travel * left.pow(3) / total.pow(3);
+
+        Some(Self {
+            front: usize::try_from(front).unwrap_or(usize::MAX),
+            soft: SOFT,
+        })
     }
 }
 
@@ -123,15 +135,10 @@ impl Graph {
         let mut canvas = vec![vec![(' ', None); width]; bottom.saturating_sub(1)];
 
         for (index, entry) in flat.iter().enumerate() {
-            let seen = shown(entry.depth, depth, clock);
-            if seen == Shown::Hidden {
-                continue;
-            }
             let children: Vec<usize> = (index + 1..flat.len())
                 .filter(|&child| flat[child].parent == Some(index))
                 .collect();
-            // An edge waits for the boxes it points from.
-            if !children.is_empty() && shown(entry.depth + 1, depth, clock) != Shown::Hidden {
+            if !children.is_empty() {
                 let placed: Vec<Placed> = children.iter().map(|&child| boxes[child]).collect();
                 let rows: Vec<u64> = children
                     .iter()
@@ -148,13 +155,19 @@ impl Graph {
                     clock,
                 );
             }
-            let look = Look::of(&texts[index], index == selected, seen, clock);
+            let look = Look::of(&texts[index], index == selected, clock);
             framed(&mut canvas, boxes[index], &texts[index], look);
         }
+
+        let veil = match clock {
+            Clock::At(frame) => Veil::at(frame, width, depth),
+            Clock::Still | Clock::Running(_) => None,
+        };
 
         Self {
             lines: canvas.iter().map(|row| segments(row)).collect(),
             boxes,
+            veil,
         }
     }
 }
@@ -226,14 +239,12 @@ fn flowed(node: &Node) -> u64 {
 #[derive(Clone, Copy)]
 struct Look {
     border: Option<Token>,
-    /// Every text token, `None` for the texts' own.
-    faint: bool,
     /// Heat withheld: the share is an estimate under a running statement.
     cool: bool,
 }
 
 impl Look {
-    fn of(texts: &Texts, selected: bool, seen: Shown, clock: Clock) -> Self {
+    fn of(texts: &Texts, selected: bool, clock: Clock) -> Self {
         let (lit, heat) = match clock {
             Clock::Still => (false, texts.heat),
             Clock::At(frame) => ((frame / PULSE_FRAMES).is_multiple_of(2), texts.heat),
@@ -244,29 +255,15 @@ impl Look {
             (false, Some(heat)) if lit => heat,
             (false, _) => Token::Muted,
         };
-        let faint = seen == Shown::Fading;
 
         Self {
-            border: Some(if faint { Token::Faint } else { border }),
-            faint,
+            border: Some(border),
             cool: heat.is_none(),
         }
     }
 
-    const fn text(self, token: Option<Token>) -> Option<Token> {
-        if self.faint {
-            Some(Token::Faint)
-        } else {
-            token
-        }
-    }
-
     const fn hot(self, heat: Option<Token>) -> Option<Token> {
-        if self.cool {
-            self.text(None)
-        } else {
-            self.text(heat)
-        }
+        if self.cool { None } else { heat }
     }
 }
 
@@ -302,16 +299,10 @@ fn framed(canvas: &mut [Vec<Cell>], at: Placed, texts: &Texts, look: Look) {
         top + 2,
         left + 2,
         &cut(&texts.detail, inner),
-        look.text(Some(Token::Muted)),
+        Some(Token::Muted),
     );
     let rows = cut(&texts.rows, inner.saturating_sub(texts.share.len() + 1));
-    write(
-        canvas,
-        top + 3,
-        left + 2,
-        &rows,
-        look.text(Some(Token::Muted)),
-    );
+    write(canvas, top + 3, left + 2, &rows, Some(Token::Muted));
     write(
         canvas,
         top + 3,
@@ -588,41 +579,35 @@ mod motion {
     }
 
     #[test]
-    fn the_root_appears_before_its_children() {
-        let first = Graph::draw(&chain(), 0, Clock::At(0));
-        assert!(drawn(&first).contains("Limit"));
-        assert!(!drawn(&first).contains("Seq Scan"), "{}", drawn(&first));
-        assert!(!drawn(&first).contains('◄'), "no edge into nothing");
+    fn the_veil_sweeps_left_to_right_and_lifts() {
+        let opening = Graph::draw(&chain(), 0, Clock::At(1))
+            .veil
+            .expect("revealing");
+        let later = Graph::draw(&chain(), 0, Clock::At(20))
+            .veil
+            .expect("revealing");
 
-        let settled = Graph::draw(&chain(), 0, Clock::At(SETTLED_FRAMES));
-        assert!(drawn(&settled).contains("Seq Scan"));
+        assert!(opening.front < later.front);
+        assert_eq!(later.opacity(later.front), 0);
+        assert_eq!(later.opacity(later.front.saturating_sub(SOFT)), 100);
+        assert!((1..100).contains(&later.opacity(later.front - SOFT / 2)));
+        assert_eq!(
+            Graph::draw(&chain(), 0, Clock::At(SETTLED_FRAMES)).veil,
+            None
+        );
+        assert_eq!(Graph::draw(&chain(), 0, Clock::Still).veil, None);
     }
 
     #[test]
     fn a_few_levels_take_a_second_and_many_take_at_most_five() {
         let fps = FRAMES_PER_SECOND;
-        let last = |levels: usize, frame| shown(levels - 1, levels, Clock::At(frame));
 
-        assert_eq!(last(2, fps / 2 - 1), Shown::Hidden);
-        assert_ne!(last(2, fps / 2), Shown::Hidden);
-        assert_eq!(last(15, fps * 2 * 14 / 15 - 1), Shown::Hidden);
-        assert_ne!(last(15, fps * 2 * 14 / 15), Shown::Hidden);
-        assert_eq!(last(80, 5 * fps), Shown::Fading);
-        assert_eq!(last(80, SETTLED_FRAMES), Shown::Whole);
-    }
-
-    #[test]
-    fn a_box_fades_in_before_it_takes_its_colours() {
-        let appearing = Graph::draw(&chain(), 0, Clock::At(0));
-
-        assert!(
-            appearing
-                .lines
-                .iter()
-                .flatten()
-                .filter(|segment| segment.text.contains("Limit"))
-                .all(|segment| segment.token == Some(Token::Faint))
-        );
+        assert!(Veil::at(fps - 1, 40, 2).is_some());
+        assert_eq!(Veil::at(fps, 40, 2), None);
+        assert!(Veil::at(2 * fps - 1, 40, 15).is_some());
+        assert_eq!(Veil::at(2 * fps, 40, 15), None);
+        assert!(Veil::at(5 * fps - 1, 40, 80).is_some());
+        assert_eq!(Veil::at(SETTLED_FRAMES, 40, 80), None);
     }
 
     #[test]
