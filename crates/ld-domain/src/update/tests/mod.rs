@@ -52,6 +52,7 @@ mod motion;
 mod navigation;
 mod paging;
 mod palette;
+mod plan;
 mod pointer;
 mod queries;
 mod reads;

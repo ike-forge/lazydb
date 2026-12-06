@@ -1,13 +1,13 @@
 //! The export form, its confirmation, and the running job.
 
 use crate::connection::ConnectionState;
-use crate::contents::{ContentsState, Subject};
+use crate::contents::ContentsState;
 use crate::export::{
     Button, Confirm, Destination, ExportForm, Exported, Fetched, Pending, Scope, Stop,
 };
 use crate::jobs::ExportJob;
 use crate::log::{Outcome, Trace};
-use crate::model::{JobId, Key, Statement};
+use crate::model::{JobId, Key};
 use crate::overlay::{Message, Overlay};
 use crate::ports::ExportError;
 use crate::state::State;
@@ -230,10 +230,7 @@ pub(super) fn source(state: &State, form: &ExportForm) -> Option<Source> {
     match form.scope() {
         // Only our limit is dropped; a typed statement's own is the user's.
         Scope::Whole | Scope::First => {
-            let statement = Box::new(match subject {
-                Subject::Table(table) => state.browse(table),
-                Subject::Typed(sql) => Statement::typed(state.engine(), sql),
-            });
+            let statement = Box::new(state.restate(subject));
             let limit = match form.scope() {
                 Scope::First => Some(form.row_limit()?),
                 _ => None,

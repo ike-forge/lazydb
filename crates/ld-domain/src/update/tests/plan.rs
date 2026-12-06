@@ -1,0 +1,168 @@
+use super::*;
+
+const SCAN: &str = r#"[{"Plan": {
+    "Node Type": "Seq Scan", "Relation Name": "orders", "Alias": "orders",
+    "Startup Cost": 0.00, "Total Cost": 20.20, "Plan Rows": 1020, "Plan Width": 40
+}}]"#;
+
+fn explain(state: &mut State) -> Vec<Effect> {
+    ctrl(state, Key::Char('p'))
+}
+
+fn answered(state: &mut State, json: &str) {
+    let query = state
+        .contents
+        .outstanding()
+        .expect("the panel is waiting on the plan");
+    update(
+        state,
+        Msg::PageReady {
+            query,
+            page: Box::new(Page {
+                columns: vec!["QUERY PLAN".to_owned()],
+                rows: vec![Row {
+                    values: vec![Value::Json(json.to_owned())],
+                }],
+                next: None,
+            }),
+            took: Duration::ZERO,
+        },
+    );
+}
+
+fn on_cassandra(state: &mut State) {
+    state.config.connections.insert(
+        0,
+        ConnectionConfig {
+            target: crate::config::Target::Cassandra(crate::config::CassandraTarget::at(&[
+                "10.0.0.1:9042",
+            ])),
+            ..ConnectionConfig::named(ConnectionName::try_new("local").expect("a valid name"))
+        },
+    );
+}
+
+#[test]
+fn ctrl_p_asks_for_the_plan_of_the_statement_and_runs_nothing() {
+    let mut state = editing("SELECT * FROM shop.orders");
+
+    let effects = explain(&mut state);
+
+    let query = state
+        .contents
+        .outstanding()
+        .expect("the panel is waiting on the plan");
+    assert_eq!(
+        effects,
+        vec![
+            Effect::ExecutePaged {
+                conn: current_conn(&state),
+                query,
+                stmt: Box::new(Statement::typed(
+                    crate::Engine::Postgres,
+                    "EXPLAIN (FORMAT JSON) SELECT * FROM shop.orders"
+                )),
+                page_size: crate::config::PageSize::try_new(200).expect("in range"),
+                cursor: None,
+            },
+            Effect::RecordHistory(Box::new(Statement::typed(
+                crate::Engine::Postgres,
+                "EXPLAIN (FORMAT JSON) SELECT * FROM shop.orders"
+            ))),
+        ],
+        "no `SaveHistory`: the statement did not run"
+    );
+    assert_eq!(state.focus(), Panel::Contents);
+}
+
+#[test]
+fn the_plan_lands_as_one_row_per_node() {
+    let mut state = editing("SELECT * FROM shop.orders");
+    explain(&mut state);
+
+    answered(&mut state, SCAN);
+
+    let ContentsState::Loaded { subject, page, .. } = state.contents.state() else {
+        panic!("the plan is shown");
+    };
+    assert_eq!(
+        *subject,
+        Subject::Plan("SELECT * FROM shop.orders".to_owned())
+    );
+    assert_eq!(page.page().columns, crate::plan::COLUMNS);
+    assert_eq!(
+        page.value(0, 0),
+        Some(&Value::Text("Seq Scan on orders".to_owned()))
+    );
+}
+
+#[test]
+fn an_answer_that_is_no_plan_fails_in_the_panel() {
+    let mut state = editing("SELECT * FROM shop.orders");
+    explain(&mut state);
+
+    answered(&mut state, "not a plan");
+
+    assert!(matches!(
+        state.contents.state(),
+        ContentsState::Failed { error, .. } if error.starts_with("the plan could not be read")
+    ));
+}
+
+#[test]
+fn refreshing_a_plan_asks_for_it_again() {
+    let mut state = editing("SELECT * FROM shop.orders");
+    explain(&mut state);
+    answered(&mut state, SCAN);
+
+    let effects = press(&mut state, Key::Char('r'));
+
+    assert!(
+        effects.iter().any(|effect| matches!(
+            effect,
+            Effect::ExecutePaged { stmt, .. }
+                if stmt.sql == "EXPLAIN (FORMAT JSON) SELECT * FROM shop.orders"
+        )),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn a_statement_that_already_explains_runs_as_typed() {
+    let mut state = editing("EXPLAIN SELECT * FROM shop.orders");
+
+    explain(&mut state);
+
+    assert!(matches!(
+        state.contents.state(),
+        ContentsState::Loading { subject: Subject::Typed(sql), .. }
+            if sql == "EXPLAIN SELECT * FROM shop.orders"
+    ));
+}
+
+#[test]
+fn cassandra_has_no_plans_and_says_so() {
+    let mut state = editing("SELECT * FROM shop.orders");
+    on_cassandra(&mut state);
+
+    let effects = explain(&mut state);
+
+    assert!(effects.is_empty(), "{effects:?}");
+    assert_eq!(
+        toasted(&state),
+        Some((Severity::Info, "Cassandra has no query plans"))
+    );
+    assert_eq!(state.focus(), Panel::Queries);
+}
+
+#[test]
+fn ctrl_p_walks_an_open_completion_back_instead() {
+    let mut state = editing("SELECT * FROM shop.o");
+    ctrl(&mut state, Key::Char('n'));
+    assert!(state.queries.completion().is_some(), "ctrl-n opens one");
+
+    let effects = explain(&mut state);
+
+    assert!(effects.is_empty(), "{effects:?}");
+    assert_eq!(state.focus(), Panel::Queries);
+}

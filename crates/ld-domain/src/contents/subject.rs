@@ -53,6 +53,8 @@ impl TableRef {
 pub enum Subject {
     Table(TableRef),
     Typed(String),
+    /// The statement whose plan this is, as typed.
+    Plan(String),
 }
 
 impl Subject {
@@ -61,7 +63,9 @@ impl Subject {
     pub fn label(&self) -> String {
         match self {
             Self::Table(table) => table.qualified(),
-            Self::Typed(sql) => sql.split_whitespace().collect::<Vec<_>>().join(" "),
+            Self::Typed(sql) | Self::Plan(sql) => {
+                sql.split_whitespace().collect::<Vec<_>>().join(" ")
+            }
         }
     }
 
@@ -70,7 +74,7 @@ impl Subject {
     pub const fn table(&self) -> Option<&TableRef> {
         match self {
             Self::Table(table) => Some(table),
-            Self::Typed(_) => None,
+            Self::Typed(_) | Self::Plan(_) => None,
         }
     }
 }

@@ -254,6 +254,31 @@ pub(super) fn run(state: &mut State) -> Vec<Effect> {
     effects
 }
 
+/// Not recorded in the history: the statement did not run.
+pub(super) fn explain(state: &mut State) -> Vec<Effect> {
+    if state.focus() != Panel::Queries {
+        return Vec::new();
+    }
+    let Some(sql) = state.queries.statement() else {
+        return Vec::new();
+    };
+    let sql = sql.as_str().to_owned();
+
+    if crate::plan::is_explain(&sql) {
+        return run(state);
+    }
+    let Some(stmt) = crate::plan::explaining(state.engine(), &sql) else {
+        state.notify(
+            Severity::Info,
+            format!("{} has no query plans", state.engine().label()),
+        );
+        return Vec::new();
+    };
+
+    state.focus_on(Panel::Contents);
+    submit_into_contents(state, Subject::Plan(sql), stmt)
+}
+
 /// Only the buffer: reading a table from the tree is not something the user
 /// typed.
 pub(super) fn record_history(state: &mut State, sql: &str) -> Option<Effect> {

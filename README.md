@@ -120,7 +120,7 @@ The bottom bar shows what the focused panel takes; `?` lists all of it.
 
 | Keys | Action |
 | --- | --- |
-| `1` / `2` / `3` / `4` / `5` | Objects / Structure / Table contents / Editor / Logs |
+| `1` / `2` / `3` / `4` / `5` | Objects / Structure / Results / Editor / Logs |
 | `Tab` / `Shift-Tab` · `[` / `]` | Next / previous panel · previous / next tab |
 | `h` `j` `k` `l` / arrows | Move, fold and unfold |
 | `g` / `G` · `Ctrl-u` / `Ctrl-d` | First / last row · page up / down |
@@ -128,11 +128,12 @@ The bottom bar shows what the focused panel takes; `?` lists all of it.
 | `Enter` | Open a table; inspect a row or cell |
 | `m` · `v` · `y` | Cycle row / column / cell mode · select rows · copy |
 | `s` / `f` / `c` | Sort / filter / clear filter, in column mode, on fetched rows |
-| `r` | Re-read the schema in Objects; re-run the read in Table contents |
+| `r` | Re-read the schema in Objects; re-run the read in Results |
 | `p` / `P` | Fetch the next page / every page |
 | `Y` | Copy the selected rows as `INSERT` statements |
 | `Ctrl-e` | Export rows; open `$EDITOR` from the editor |
 | `Ctrl-x` · `Ctrl-f` | Run the statement · format the buffer |
+| `Ctrl-p` | Show the statement's query plan, without running it (Postgres) |
 | `Ctrl-r` | Saved queries and history; type to search, `Ctrl-r` again for the next layer, `Alt-d` to delete |
 | `e` · `i` · `d` | Edit a cell · insert a row · delete rows or drop an object |
 | `x` | In the inspector: stage `NULL` |

@@ -213,7 +213,7 @@ fn the_palette_lists_the_catalogue() {
     // Only the palette draws these; "quit" is on the bar too.
     assert!(drawn.contains("Global"));
     assert!(drawn.contains("back out one step"));
-    assert!(drawn.contains("focus Table contents"));
+    assert!(drawn.contains("focus Results"));
     assert!(drawn.contains("down one row"));
 }
 
@@ -317,7 +317,7 @@ fn the_narrowest_palette_still_fits_its_widest_row() {
     let drawn = buffer_text(&with_palette(78, 40));
 
     assert!(
-        drawn.contains("focus Table contents"),
+        drawn.contains("focus Results"),
         "the widest action must appear whole, not clipped to 19 characters"
     );
 }

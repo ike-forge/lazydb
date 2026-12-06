@@ -265,7 +265,7 @@ fn the_bar_names_paging_only_while_there_is_more() {
 #[test]
 fn the_palette_greys_paging_once_the_result_has_ended() {
     let liveness = |state: &State, action: &str| {
-        crate::commands::rows(None, state.posture(), &state.contents)
+        crate::commands::rows(None, state.posture(), state.engine(), &state.contents)
             .into_iter()
             .find_map(|row| match row {
                 crate::commands::CommandRow::Command {

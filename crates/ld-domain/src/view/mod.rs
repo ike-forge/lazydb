@@ -410,7 +410,12 @@ fn overlay(state: &State) -> Option<OverlayView> {
     match state.overlay.as_ref()? {
         Overlay::Message(message) => Some(OverlayView::Message(message.clone())),
         Overlay::Commands(panel) => Some(OverlayView::Commands {
-            rows: commands::rows(panel.search().as_ref(), state.posture(), &state.contents),
+            rows: commands::rows(
+                panel.search().as_ref(),
+                state.posture(),
+                state.engine(),
+                &state.contents,
+            ),
             selected: panel.selected(),
             sift: panel.sift().map(sift_view),
         }),
@@ -547,7 +552,7 @@ pub struct PanelView {
     /// the focused panel.
     pub search: Option<crate::search::Search>,
     pub activity: Activity,
-    /// Table contents alone has one.
+    /// Results alone has one.
     pub footer: Option<Footer>,
 }
 
@@ -833,7 +838,7 @@ mod tests {
                 // Nothing selected, so no Columns tab.
                 "[1]-Objects",
                 "[2]-Structure",
-                "[3]-Table contents",
+                "[3]-Results",
                 "[4]-Queries - [5]-Logs"
             ]
             .map(str::to_owned)
@@ -1071,7 +1076,7 @@ mod tests {
         assert_eq!(
             view_model(&state).overlay,
             Some(OverlayView::Commands {
-                rows: crate::commands::rows(None, state.posture(), &state.contents),
+                rows: crate::commands::rows(None, state.posture(), state.engine(), &state.contents),
                 selected: 1,
                 sift: None,
             })

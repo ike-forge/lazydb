@@ -13,8 +13,8 @@ use bindings::{
     EVERY_PAGE, EXPORT, EXPORT_COPY, EXPORT_OVERWRITE, EXPORT_ROWS, FIELD, FILTER, FORGET,
     FORGET_ARMED, FORMAT, HISTORY, HISTORY_GLOBAL, HISTORY_HINT, INSERT, INSERT_ROW,
     INSPECT_GLOBAL, INSPECT_ROW, LEAVE, MODE, MOVE, NEXT_MATCH, NEXT_OPTION, NEXT_PAGE, NULL,
-    PALETTE_GLOBAL, REFRESH, RUN, SAVE, SAVE_HINT, SAVE_OVERWRITE, SEARCH, SEARCH_GLOBAL, SELECT,
-    SORT, STOP, TOGGLE, UNSET,
+    PALETTE_GLOBAL, PLAN, REFRESH, RUN, SAVE, SAVE_HINT, SAVE_OVERWRITE, SEARCH, SEARCH_GLOBAL,
+    SELECT, SORT, STOP, TOGGLE, UNSET,
 };
 pub(crate) use bindings::{GLOBAL, THEMES, THEMES_GLOBAL};
 
@@ -383,6 +383,7 @@ fn live(state: &State, binding: &Binding) -> bool {
         RUN => state.queries.statement().is_some_and(|sql| {
             state.posture().permits_mutation() || !Statement::typed(state.engine(), &sql).mutates()
         }),
+        PLAN => state.queries.statement().is_some(),
         FORMAT => {
             let text = state.queries.text();
             crate::sql::format(state.queries.engine(), &text) != text
@@ -422,7 +423,8 @@ fn pages(binding: &Binding) -> bool {
 /// Left off the bar rather than greyed; the palette still names it. Not
 /// `ctrl-x`, which follows the buffer.
 fn refused(state: &State, binding: &Binding) -> bool {
-    matches!(*binding, DROP | DELETE | INSERT_ROW) && !state.posture().permits_mutation()
+    (matches!(*binding, DROP | DELETE | INSERT_ROW) && !state.posture().permits_mutation())
+        || (*binding == PLAN && !state.engine().has_plans())
 }
 
 /// `false` when the term matches nothing, and for a Contents search with no

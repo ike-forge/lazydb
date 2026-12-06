@@ -16,7 +16,7 @@ fn frame_showing_scrolled_grid(rows: usize, offset: usize) -> Buffer {
 fn a_grid_wider_than_its_panel_gets_a_horizontal_scrollbar() {
     let buffer = frame_showing_grid(12, 40, 20);
 
-    assert!(has_horizontal_scrollbar(&buffer, "Table contents"));
+    assert!(has_horizontal_scrollbar(&buffer, "Results"));
 }
 
 #[test]
@@ -24,7 +24,7 @@ fn a_grid_that_fits_gets_no_horizontal_scrollbar() {
     let buffer = frame_showing_grid(2, 200, 20);
 
     assert!(
-        !has_horizontal_scrollbar(&buffer, "Table contents"),
+        !has_horizontal_scrollbar(&buffer, "Results"),
         "its absence is what says nothing is hidden"
     );
 }
@@ -34,7 +34,7 @@ fn the_selected_cell_is_marked_apart_from_the_rest_of_its_row() {
     let mut state = showing(sized_page(4, 3));
     state.contents.mode = SelectionMode::Cell;
     let buffer = draw_state(40, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let underlined = |x: u16, y: u16| {
         buffer
             .cell((x, y))
@@ -65,7 +65,7 @@ fn a_ranged_cell_keeps_its_band_where_the_crosshair_crosses_it() {
     state.contents.columns = held(0, 1);
 
     let buffer = draw_state(40, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let bg = |column: u16, row: u16| {
         buffer
             .cell((drawn_column(area, column), grid_row_y(area, row)))
@@ -100,7 +100,7 @@ fn the_row_and_the_cell_are_marked_in_an_unfocused_panel_too() {
     state.focus_on(Panel::Objects);
 
     let buffer = draw_state(40, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let cell = |x: u16| {
         buffer
             .cell((x, grid_row_y(area, 0)))
@@ -128,7 +128,7 @@ fn the_row_and_the_cell_are_marked_in_an_unfocused_panel_too() {
 #[test]
 fn the_gutter_is_muted_and_the_values_beside_it_are_not() {
     let buffer = frame_showing_grid(4, 40, 3);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let fg = |x: u16| {
         buffer
             .cell((x, grid_row_y(area, 1)))
@@ -168,9 +168,9 @@ fn the_grid_is_drawn_from_the_column_the_viewport_names() {
     );
 
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
-    let heading = block_row(&buffer, "Table contents", 0);
-    let first = block_row(&buffer, "Table contents", 2);
+    let area = block_area(&buffer, "Results");
+    let heading = block_row(&buffer, "Results", 0);
+    let first = block_row(&buffer, "Results", 2);
     let underlined = |x: u16| {
         buffer
             .cell((x, grid_row_y(area, 0)))
@@ -220,7 +220,7 @@ fn every_heading_carries_its_two_marks() {
     let buffer = draw_state(60, 12, &showing(sized_page(2, 1)));
 
     assert_eq!(
-        block_row(&buffer, "Table contents", 0).trim_end(),
+        block_row(&buffer, "Results", 0).trim_end(),
         "    c0 \u{21c5} \u{f0b0}  c1 \u{21c5} \u{f0b0}",
         "an unsorted, unfiltered grid still says where the keys apply"
     );
@@ -231,7 +231,7 @@ fn a_sorted_column_wears_the_arrow_of_the_way_it_reads() {
     let mut state = showing(sized_page(2, 1));
     let arrow = |state: &State| {
         let buffer = draw_state(60, 12, state);
-        block_row(&buffer, "Table contents", 0)
+        block_row(&buffer, "Results", 0)
             .chars()
             .nth(7)
             .expect("the first heading's sort mark")
@@ -250,7 +250,7 @@ fn a_sorted_column_wears_the_arrow_of_the_way_it_reads() {
 fn a_mark_in_force_reads_apart_from_the_ones_that_are_not() {
     let state = marked_grid();
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let fg = |x: u16| buffer.cell((x, area.y + 1)).expect("inside the heading").fg;
     let marker = Theme::default()
         .style(Token::Marker)
@@ -276,11 +276,11 @@ fn a_filter_that_hides_rows_draws_only_the_ones_it_left() {
     let buffer = draw_state(60, 12, &marked_grid());
 
     assert!(
-        block_row(&buffer, "Table contents", 2).contains("ada"),
+        block_row(&buffer, "Results", 2).contains("ada"),
         "the row the filter kept"
     );
     assert!(
-        !block_row(&buffer, "Table contents", 3).contains("bob"),
+        !block_row(&buffer, "Results", 3).contains("bob"),
         "and not the one it dropped"
     );
 }
@@ -334,7 +334,7 @@ fn a_scrolled_grids_column_range_bands_the_page_column_not_the_drawn_position() 
     state.contents.columns = held(6, 6);
 
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     // Off the cursor row, which the crosshair washes anyway.
     let bg = |index: u16| {
         buffer
@@ -353,7 +353,7 @@ fn a_scrolled_grids_column_range_bands_the_page_column_not_the_drawn_position() 
 
 /// Past the footer, short of the loader.
 fn contents_track(buffer: &Buffer) -> String {
-    let area = block_area(buffer, "Table contents");
+    let area = block_area(buffer, "Results");
     let limit = crate::loader::placement(area).expect("room for a loader").x - crate::loader::INSET;
     let border: String = (area.x + 1..limit)
         .filter_map(|x| buffer.cell((x, area.bottom() - 1)))
@@ -389,7 +389,7 @@ fn the_horizontal_thumb_sits_at_whichever_end_of_the_track_the_viewport_is_on() 
 #[test]
 fn rows_are_numbered_from_one() {
     let buffer = frame_showing_grid(2, 200, 20);
-    let text = block_row(&buffer, "Table contents", 2);
+    let text = block_row(&buffer, "Results", 2);
 
     assert!(
         text.trim_start_matches(['▌', ' ']).starts_with('1'),
@@ -401,7 +401,7 @@ fn rows_are_numbered_from_one() {
 fn the_row_number_is_the_pages_own_index_after_a_scroll() {
     // Twelve rows scrolled to start at the fourth.
     let buffer = frame_showing_scrolled_grid(12, 3);
-    let text = block_row(&buffer, "Table contents", 2);
+    let text = block_row(&buffer, "Results", 2);
 
     assert!(
         text.trim_start().starts_with('4'),
@@ -419,7 +419,7 @@ fn a_column_wider_than_the_panel_is_ellipsised_rather_than_squeezed() {
     ));
 
     let buffer = draw_state(40, 12, &state);
-    let drawn = block_row(&buffer, "Table contents", 2);
+    let drawn = block_row(&buffer, "Results", 2);
 
     assert!(
         drawn.starts_with("▌1 "),
@@ -443,8 +443,8 @@ fn a_truncated_column_widens_to_fill_the_panel() {
     state.contents.column.go_to(1, 2);
 
     let buffer = draw_state(80, 12, &state);
-    let area = block_area(&buffer, "Table contents");
-    let drawn = block_row(&buffer, "Table contents", 2);
+    let area = block_area(&buffer, "Results");
+    let drawn = block_row(&buffer, "Results", 2);
     let last = area.right() - 2;
     let bg = |y: u16| buffer.cell((last, y)).expect("inside the panel").bg;
     let selected = Theme::default().style(Token::Selected).bg;

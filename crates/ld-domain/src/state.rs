@@ -226,6 +226,20 @@ impl State {
         Statement::select_all(self.engine(), &table.namespace, &table.table, &key)
     }
 
+    /// What reads `subject` again.
+    #[must_use]
+    pub fn restate(&self, subject: &crate::contents::Subject) -> Statement {
+        use crate::contents::Subject;
+
+        match subject {
+            Subject::Table(table) => self.browse(table),
+            Subject::Typed(sql) => Statement::typed(self.engine(), sql),
+            // Connecting anywhere empties the grid, so the engine still plans.
+            Subject::Plan(sql) => crate::plan::explaining(self.engine(), sql)
+                .unwrap_or_else(|| Statement::typed(self.engine(), sql)),
+        }
+    }
+
     /// The one answer to "which namespace is on screen", shared by completion
     /// and the grid.
     #[must_use]

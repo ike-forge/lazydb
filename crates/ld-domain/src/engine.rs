@@ -63,6 +63,13 @@ impl Engine {
         matches!(self, Self::Postgres)
     }
 
+    /// Whether the server explains how it would run a statement. Cassandra
+    /// plans nothing: a query names its partitions.
+    #[must_use]
+    pub const fn has_plans(self) -> bool {
+        matches!(self, Self::Postgres)
+    }
+
     /// Whether the engine accepts every statement of a buffer in one request.
     /// Cassandra's protocol takes one per request; a batch is one statement.
     #[must_use]

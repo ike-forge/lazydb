@@ -33,6 +33,7 @@ pub mod log;
 pub mod model;
 pub mod overlay;
 pub mod panel;
+pub mod plan;
 pub mod pointer;
 pub mod ports;
 pub mod posture;

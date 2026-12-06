@@ -127,7 +127,7 @@ fn thousands(count: usize) -> String {
 }
 
 pub(super) fn title(state: &State) -> Vec<Segment> {
-    const BASE: &str = "Table contents";
+    const BASE: &str = "Results";
 
     match state.contents.state() {
         ContentsState::Empty => vec![Segment::plain(BASE)],
@@ -168,6 +168,10 @@ fn named(engine: Engine, base: &str, subject: &Subject, count: Option<String>) -
     match subject {
         Subject::Table(table) => segments.extend(table.segments()),
         Subject::Typed(sql) => segments.extend(crate::sql::issued(engine, sql)),
+        Subject::Plan(sql) => {
+            segments.push(Segment::styled("plan of ", Token::Muted));
+            segments.extend(crate::sql::issued(engine, sql));
+        }
     }
 
     if let Some(count) = count {
@@ -446,6 +450,8 @@ fn fitted(name: &str, width: usize) -> String {
 fn grid_table(state: &State, subject: &Subject) -> Option<TableRef> {
     match subject {
         Subject::Table(table) => Some(table.clone()),
+        // Its rows are nodes, not the table's.
+        Subject::Plan(_) => None,
         Subject::Typed(sql) => {
             let name = crate::sql::sole_table(state.engine(), sql)?;
 
@@ -585,7 +591,7 @@ mod tests {
                 token: Some(Token::Muted),
             }
         );
-        assert_eq!(contents_title(&State::default()), "Table contents");
+        assert_eq!(contents_title(&State::default()), "Results");
     }
 
     #[test]
@@ -604,7 +610,7 @@ mod tests {
                 token: Some(Token::Muted),
             }
         );
-        assert_eq!(contents_title(&state), "Table contents — shop.orders");
+        assert_eq!(contents_title(&state), "Results — shop.orders");
     }
 
     fn title_segments(state: &State) -> Vec<Segment> {
@@ -633,7 +639,7 @@ mod tests {
         assert_eq!(
             title_segments(&state),
             vec![
-                Segment::plain("Table contents — "),
+                Segment::plain("Results — "),
                 Segment::styled("shop", Token::Schema),
                 Segment::styled(".", Token::Faint),
                 Segment::styled("orders", Token::Table),
@@ -664,7 +670,7 @@ mod tests {
             crate::model::Statement::typed(crate::Engine::Postgres, "SELECT * FROM shop.orders"),
         );
 
-        let mut expected = vec![Segment::plain("Table contents — ")];
+        let mut expected = vec![Segment::plain("Results — ")];
         expected.extend(crate::sql::issued(
             crate::Engine::Postgres,
             "SELECT * FROM shop.orders",
@@ -677,7 +683,7 @@ mod tests {
         );
         assert_eq!(
             contents_title(&state),
-            "Table contents — SELECT * FROM shop.orders"
+            "Results — SELECT * FROM shop.orders"
         );
     }
 
@@ -1015,11 +1021,8 @@ mod tests {
         let one = showing(page_of(&["id"], &[&[Value::Int(1)]]));
         let two = showing(page_of(&["id"], &[&[Value::Int(1)], &[Value::Int(2)]]));
 
-        assert_eq!(contents_title(&one), "Table contents — shop.orders (1 row)");
-        assert_eq!(
-            contents_title(&two),
-            "Table contents — shop.orders (2 rows)"
-        );
+        assert_eq!(contents_title(&one), "Results — shop.orders (1 row)");
+        assert_eq!(contents_title(&two), "Results — shop.orders (2 rows)");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Table contents' bottom border: how much of a result is loaded.
+//! Results' bottom border: how much of a result is loaded.
 
 use ld_domain::style::{Severity, Token};
 use ld_domain::view::Footer;

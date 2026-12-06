@@ -113,7 +113,7 @@ fn grid_state() -> State {
 #[test]
 fn the_rule_under_a_grids_headings_meets_the_panel() {
     let (buffer, _) = draw_mapped(80, 14, &grid_state());
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let symbol = |x: u16| {
         buffer
             .cell((x, area.y + 1 + crate::body::HEADER_ROWS - 1))
@@ -136,7 +136,7 @@ fn a_grids_heading_names_a_column_rather_than_its_first_row() {
         "row 1 must be the header row this test is about"
     );
     assert!(
-        block_row(&buffer, "Table contents", 1)
+        block_row(&buffer, "Results", 1)
             .chars()
             .all(|glyph| glyph == '─'),
         "row 2 is the rule under the headings"

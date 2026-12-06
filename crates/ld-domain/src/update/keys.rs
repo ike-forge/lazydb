@@ -29,8 +29,9 @@ use super::search::{next_match_key, open_prompt, restore_origin, search_key};
 use super::themes::{open_themes, preview_theme, themes_key};
 use super::yank::{yank, yank_inserts};
 use super::{
-    Effect, Motion, Step, activate, cancel, clear_selection, every_page, focus_by_number, go_left,
-    go_right, next_page, quit, run, scroll, stop_extending, toggle_visual, walk_landing, walk_tab,
+    Effect, Motion, Step, activate, cancel, clear_selection, every_page, explain, focus_by_number,
+    go_left, go_right, next_page, quit, run, scroll, stop_extending, toggle_visual, walk_landing,
+    walk_tab,
 };
 
 /// Only two of [`Motion`]'s landings: an overlay has no paging arm to fall
@@ -535,10 +536,12 @@ pub(super) fn ctrl_key(state: &mut State, key: Key) -> Vec<Effect> {
             walk_completion(state, true);
             Vec::new()
         }
-        Key::Char('p') => {
+        // Only an open completion is walked back; `ctrl-n` opens one.
+        Key::Char('p') if state.queries.completion().is_some() && state.takes_text() => {
             walk_completion(state, false);
             Vec::new()
         }
+        Key::Char('p') => explain(state),
         Key::Left | Key::Right => {
             hop(state, key == Key::Right);
             Vec::new()

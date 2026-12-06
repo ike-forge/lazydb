@@ -106,7 +106,7 @@ fn the_four_panels_are_drawn_where_the_draft_puts_them() {
     // Queries closed.
     let buffer = draw(40, 12);
 
-    assert_eq!(row(&buffer, 0), "╭─ [1]-Objects ╮╭── [3]-Table contents ╮");
+    assert_eq!(row(&buffer, 0), "╭─ [1]-Objects ╮╭── [3]-Results ───────╮");
     assert_eq!(row(&buffer, 1), "│Not connected ││Press Enter on a table│");
     assert_eq!(row(&buffer, 4), "╰──────────────╯│                      │");
     // Nothing is selected, so the panel's one tab bears its name, as much of

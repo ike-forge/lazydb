@@ -173,6 +173,8 @@ pub(super) const FILTER: Binding = Binding::new(&[key('f')], "filter");
 pub(super) const CLEAR_FILTER: Binding = Binding::new(&[key('c')], "clear filter");
 
 pub(super) const RUN: Binding = Binding::new(&[ctrl('x')], "run");
+/// Off where the engine plans nothing.
+pub(super) const PLAN: Binding = Binding::new(&[ctrl('p')], "plan");
 /// Never greyed: always true while Queries is focused.
 const EDITOR: Binding = Binding::new(&[ctrl('e')], "$EDITOR");
 pub(super) const FORMAT: Binding = Binding::new(&[ctrl('f')], "format");
@@ -218,10 +220,10 @@ const CONTENTS_COLUMN_HINTS: &[Binding] = &[
 ];
 
 /// `⏎` first: nothing else says how to start typing.
-const CQL_HINTS: &[Binding] = &[Binding::new(&[ENTER], "edit"), RUN, EDITOR];
+const CQL_HINTS: &[Binding] = &[Binding::new(&[ENTER], "edit"), RUN, EDITOR, PLAN];
 
 /// `run` first: it is what the panel is for.
-const QUERIES_HINTS: &[Binding] = &[RUN, EDITOR, FORMAT, Binding::new(&[ENTER], "newline")];
+const QUERIES_HINTS: &[Binding] = &[RUN, EDITOR, PLAN, FORMAT, Binding::new(&[ENTER], "newline")];
 
 const LOGS_HINTS: &[Binding] = &[SEARCH, SELECT];
 

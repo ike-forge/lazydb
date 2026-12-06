@@ -37,7 +37,7 @@ fn a_selection_scrolled_out_of_view_is_not_highlighted() {
         .expect("the cell mode's crosshair spends a background");
 
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let selected = |y: u16| buffer.cell((17, y)).expect("inside the panel").bg == highlight;
     let drawn = grid_row_y(area, 0)..grid_row_y(area, 4);
 
@@ -151,7 +151,7 @@ fn a_page_is_drawn_as_a_header_over_its_rows() {
 
     assert_eq!(
         row(&buffer, 0),
-        "╭─ [1]-Objects ╮╭ [3]-Table contents — shop.orders (2 rows)╮"
+        "╭─ [1]-Objects ╮╭── [3]-Results — shop.orders (2 rows) ────╮"
     );
     assert_eq!(
         row(&buffer, 1),
@@ -228,7 +228,7 @@ fn the_key_columns_are_drawn_in_the_styles_that_carry_the_physical_shape() {
     state.contents.column.go_to(2, 3);
 
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let header = |x: u16| buffer.cell((x, 1)).expect("inside the panel");
     let partition = Theme::default()
         .style(Token::PrimaryKey)
@@ -264,7 +264,7 @@ fn a_matched_cell_reads_apart_from_an_unmatched_one_on_and_off_the_selected_row(
     state.apply_search(Searched::Contents, Search::literal("ali"));
 
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let style = |x: u16, y: u16| {
         let cell = buffer.cell((x, y)).expect("inside the panel");
         (cell.fg, cell.bg, cell.modifier)
@@ -306,7 +306,7 @@ fn a_null_is_faint_so_it_reads_apart_from_the_word() {
     state.contents.cursor.go_to(0, 2);
 
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let cell = |x: u16| {
         buffer
             .cell((x, grid_row_y(area, 1)))
@@ -347,7 +347,7 @@ fn a_matched_null_still_carries_the_match_colour() {
 
     let buffer = draw_state(70, 12, &state);
     // Shifted right by the bar, a one-digit gutter and the spacing.
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let cell = |x: u16| {
         buffer
             .cell((x, grid_row_y(area, 0)))
@@ -378,7 +378,7 @@ fn the_selected_row_of_the_grid_is_the_one_the_cursor_is_on() {
         .bg
         .expect("the cell mode's crosshair spends a background");
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let selected = |y: u16| buffer.cell((17, y)).expect("inside the panel").bg == highlight;
 
     assert!(!selected(1), "the header is never the selection");
@@ -407,7 +407,7 @@ fn row_mode_lights_the_whole_row_and_no_column() {
         .bg
         .expect("the cursor row spends a background");
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let bg = |x: u16, y: u16| buffer.cell((x, y)).expect("inside the panel").bg;
     let name = area.x + 1 + 6;
 
@@ -451,7 +451,7 @@ fn column_mode_lights_the_column_and_its_heading() {
         .bg
         .expect("the cursor column spends a background");
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let bg = |x: u16, y: u16| buffer.cell((x, y)).expect("inside the panel").bg;
     let name = drawn_column(area, 1);
 
@@ -495,7 +495,7 @@ fn a_yanks_afterglow_inverts_the_rows_it_took() {
 
     let cell = |state: &State, row: u16| {
         let buffer = draw_state(60, 12, state);
-        let area = block_area(&buffer, "Table contents");
+        let area = block_area(&buffer, "Results");
         buffer
             .cell((area.x + 4, grid_row_y(area, row)))
             .expect("inside the panel")
@@ -536,7 +536,7 @@ fn a_multi_group_yanks_afterglow_inverts_every_group_it_took() {
 
     let cell = |state: &State, row: u16| {
         let buffer = draw_state(60, 12, state);
-        let area = block_area(&buffer, "Table contents");
+        let area = block_area(&buffer, "Results");
         buffer
             .cell((area.x + 4, grid_row_y(area, row)))
             .expect("inside the panel")
@@ -562,7 +562,7 @@ fn a_cell_mode_yanks_afterglow_reads_on_the_cursors_own_cell() {
         state.flash = flash;
 
         let buffer = draw_state(60, 12, &state);
-        let area = block_area(&buffer, "Table contents");
+        let area = block_area(&buffer, "Results");
         buffer
             .cell((drawn_column(area, 1), grid_row_y(area, 1)))
             .expect("inside the panel")
@@ -601,7 +601,7 @@ fn a_yank_in_the_tree_lights_the_tree_alone() {
 
     let buffer = draw_state(60, 12, &state);
     let tree = block_area(&buffer, "Objects");
-    let grid = block_area(&buffer, "Table contents");
+    let grid = block_area(&buffer, "Results");
     let inverted = |x: u16, y: u16| {
         buffer
             .cell((x, y))
@@ -626,7 +626,7 @@ fn every_row_of_a_range_is_banded_and_the_cursor_row_reads_apart_from_them() {
     state.contents.rows = held(0, 2);
 
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let bg = |row: u16, column: u16| {
         buffer
             .cell((drawn_column(area, column), grid_row_y(area, row)))
@@ -658,7 +658,7 @@ fn a_row_range_bands_the_spacing_between_its_columns_too() {
     state.contents.rows = held(0, 2);
 
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let bg = |row: u16, x: u16| {
         buffer
             .cell((x, grid_row_y(area, row)))
@@ -686,7 +686,7 @@ fn a_cell_block_bands_the_rectangle_and_nothing_outside_it() {
     state.contents.columns = held(0, 1);
 
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let bg = |row: u16, column: u16| {
         buffer
             .cell((drawn_column(area, column), grid_row_y(area, row)))
@@ -714,7 +714,7 @@ fn a_column_range_bands_its_columns_and_lights_no_gutter_bar() {
     state.contents.columns = held(0, 1);
 
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let bar = buffer
         .cell((area.x + 1, grid_row_y(area, 1)))
         .expect("inside the panel");
@@ -746,7 +746,7 @@ fn column_mode_lights_nothing_when_its_cursor_is_off_the_columns_drawn() {
     state.contents.column.go_to(11, 12);
 
     let buffer = draw_state(40, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let selected = Theme::default()
         .style(Token::Selected)
         .bg
@@ -781,7 +781,7 @@ fn a_heading_is_unwashed_once_the_crosshair_scrolls_out_of_view() {
         .bg
         .expect("the cell mode's crosshair spends a background");
     let heading = |buffer: &Buffer| {
-        let area = block_area(buffer, "Table contents");
+        let area = block_area(buffer, "Results");
         buffer
             .cell((first_cell(area, 2), 1))
             .expect("inside the panel")
@@ -812,7 +812,7 @@ fn a_key_columns_heading_keeps_its_colour_under_the_wash() {
     state.contents.mode = SelectionMode::Cell;
 
     let buffer = draw_state_with(60, 12, &state, theme);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let heading = buffer
         .cell((first_cell(area, 1), 1))
         .expect("inside the panel");
@@ -847,7 +847,7 @@ fn the_crosshair_leaves_a_flavours_column_colours_alone() {
     state.contents.column.go_to(1, 2);
 
     let buffer = draw_state_with(60, 12, &state, theme);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let null = buffer
         .cell((drawn_column(area, 1), grid_row_y(area, 1)))
         .expect("inside the panel");
@@ -882,7 +882,7 @@ fn the_grid_scrolls_to_keep_the_selection_on_screen() {
     select_contents(&mut state, 19, 4);
 
     let buffer = draw_state(60, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let drawn: Vec<String> = (grid_row_y(area, 0)..grid_row_y(area, 4))
         .map(|y| row(&buffer, y))
         .collect();

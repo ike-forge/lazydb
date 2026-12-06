@@ -576,3 +576,29 @@ async fn the_probe_follows_a_transaction_through_open_failed_and_rolled_back() {
         .expect("rolls back");
     assert_eq!(probed().await, Transaction::Idle);
 }
+
+#[tokio::test]
+async fn a_plan_reads_back_as_a_tree_of_nodes() {
+    let db = connected(Posture::ReadOnly, DriverConfig::default()).await;
+    let stmt = ld_domain::plan::explaining(
+        ld_domain::Engine::Postgres,
+        "SELECT count(*) FROM shop.order_line",
+    )
+    .unwrap();
+
+    let page = db
+        .execute_paged(conn(), &stmt, PageSize::try_new(200).unwrap(), None)
+        .await
+        .unwrap();
+    let plan = ld_domain::plan::Plan::from_page(ld_domain::Engine::Postgres, &page).unwrap();
+
+    let nodes = plan.page().rows;
+    assert!(nodes.len() >= 2, "{nodes:?}");
+    assert!(
+        nodes.iter().any(|row| matches!(
+            &row.values[0],
+            Value::Text(label) if label.ends_with("on order_line")
+        )),
+        "{nodes:?}"
+    );
+}

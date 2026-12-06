@@ -2,6 +2,7 @@
 //! the palette claims to be complete; `update::tests`' sweep holds it to that.
 
 use crate::contents::ContentsPanel;
+use crate::engine::Engine;
 use crate::model::Key;
 use crate::panel::Panel;
 use crate::posture::Posture;
@@ -33,12 +34,14 @@ pub enum Gate {
     /// The refusal is `update`'s; this is what the palette draws.
     Mutates,
     More,
+    /// Faint where the engine plans nothing.
+    Plans,
 }
 
 impl Gate {
     const fn permitted(self, posture: Posture) -> bool {
         match self {
-            Self::Anywhere | Self::More => true,
+            Self::Anywhere | Self::More | Self::Plans => true,
             Self::Mutates => posture.permits_mutation(),
         }
     }
@@ -126,11 +129,7 @@ const GLOBAL: &[Command] = &[
     Command::new(&[Stroke::key(Key::BackTab)], "previous panel", Run::Here),
     Command::new(&[Stroke::key(Key::Char('1'))], "focus Objects", Run::Here),
     Command::new(&[Stroke::key(Key::Char('2'))], "focus Structure", Run::Here),
-    Command::new(
-        &[Stroke::key(Key::Char('3'))],
-        "focus Table contents",
-        Run::Here,
-    ),
+    Command::new(&[Stroke::key(Key::Char('3'))], "focus Results", Run::Here),
     Command::new(&[Stroke::key(Key::Char('4'))], "write a query", Run::Here),
     Command::new(&[Stroke::key(Key::Char('5'))], "focus Logs", Run::Here),
     Command::new(&[Stroke::key(Key::Char(']'))], "next tab", Run::Here),
@@ -372,6 +371,14 @@ const QUERIES: &[Command] = &[
         "run the statement",
         Run::In(Panel::Queries),
     ),
+    Command {
+        gate: Gate::Plans,
+        ..Command::new(
+            &[Stroke::ctrl(Key::Char('p'))],
+            "show the plan",
+            Run::In(Panel::Queries),
+        )
+    },
     Command::new(
         &[Stroke::ctrl(Key::Char('r'))],
         "open the history",
@@ -429,7 +436,7 @@ pub const CATALOGUE: &[Group] = &[
         commands: TABLES,
     },
     Group {
-        heading: "Table contents",
+        heading: "Results",
         commands: CONTENTS,
     },
     Group {
@@ -492,14 +499,16 @@ impl Slot {
         }
     }
 
-    fn row(self, posture: Posture, contents: &ContentsPanel) -> CommandRow {
+    fn row(self, posture: Posture, engine: Engine, contents: &ContentsPanel) -> CommandRow {
         match self {
             Self::Separator => CommandRow::Separator,
             Self::Heading(heading) => CommandRow::Heading(heading),
             Self::Command { command, .. } => CommandRow::Command {
                 keys: label(command.binding.keys),
                 action: command.binding.action,
-                liveness: if command.gate == Gate::More && !contents.has_more() {
+                liveness: if (command.gate == Gate::More && !contents.has_more())
+                    || (command.gate == Gate::Plans && !engine.has_plans())
+                {
                     Liveness::Inert
                 } else {
                     command.run.liveness()
@@ -555,6 +564,7 @@ fn slots(search: Option<&Search>) -> Vec<Slot> {
 pub fn rows(
     search: Option<&Search>,
     posture: Posture,
+    engine: Engine,
     contents: &ContentsPanel,
 ) -> Vec<CommandRow> {
     let slots = slots(search);
@@ -565,7 +575,7 @@ pub fn rows(
 
     slots
         .into_iter()
-        .map(|slot| slot.row(posture, contents))
+        .map(|slot| slot.row(posture, engine, contents))
         .collect()
 }
 
@@ -776,11 +786,16 @@ mod tests {
 
     /// A posture that refuses nothing.
     fn rows(search: Option<&Search>) -> Vec<CommandRow> {
-        super::rows(search, Posture::Writable, &ContentsPanel::default())
+        super::rows(
+            search,
+            Posture::Writable,
+            Engine::Postgres,
+            &ContentsPanel::default(),
+        )
     }
 
     fn row_for(action: &str, posture: Posture) -> CommandRow {
-        super::rows(None, posture, &ContentsPanel::default())
+        super::rows(None, posture, Engine::Postgres, &ContentsPanel::default())
             .into_iter()
             .find(|row| matches!(row, CommandRow::Command { action: a, .. } if *a == action))
             .unwrap_or_else(|| panic!("no row for {action}"))
@@ -819,12 +834,30 @@ mod tests {
     #[test]
     fn a_read_only_connection_drops_no_row_from_the_palette() {
         assert_eq!(
-            super::rows(None, Posture::ReadOnly, &ContentsPanel::default()).len(),
-            super::rows(None, Posture::Writable, &ContentsPanel::default()).len()
+            super::rows(
+                None,
+                Posture::ReadOnly,
+                Engine::Postgres,
+                &ContentsPanel::default()
+            )
+            .len(),
+            super::rows(
+                None,
+                Posture::Writable,
+                Engine::Postgres,
+                &ContentsPanel::default()
+            )
+            .len()
         );
         assert_eq!(
             row_count(None),
-            super::rows(None, Posture::ReadOnly, &ContentsPanel::default()).len()
+            super::rows(
+                None,
+                Posture::ReadOnly,
+                Engine::Postgres,
+                &ContentsPanel::default()
+            )
+            .len()
         );
     }
 
@@ -1250,7 +1283,7 @@ mod tests {
                 .all(|command| command.run == Run::In(Panel::Objects))
         );
         assert!(
-            group("Table contents")
+            group("Results")
                 .commands
                 .iter()
                 .all(|command| command.run == Run::In(Panel::Contents)
@@ -1280,7 +1313,7 @@ mod tests {
 
         assert!(group("Objects").commands.contains(&DROP_TABLE));
         for opener in [DELETE_ROWS, EDIT_VALUE, COMMIT_EDITS, EXPORT_ROWS] {
-            assert!(group("Table contents").commands.contains(&opener));
+            assert!(group("Results").commands.contains(&opener));
         }
     }
 

@@ -2,7 +2,8 @@ use crate::bytes::Bytes;
 use crate::config::MaxColumnWidth;
 use crate::model::{Page, PagingState, QueryId, Row, Statement, Value};
 
-use super::{ContentsPanel, ContentsState, GridPage, SelectionMode};
+use super::{ContentsPanel, ContentsState, GridPage, SelectionMode, Subject};
+use crate::plan::Plan;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Paging {
@@ -281,6 +282,24 @@ impl ContentsPanel {
         cap: MaxColumnWidth,
         query: impl FnOnce() -> QueryId,
     ) -> Landed {
+        let page = match &self.state {
+            ContentsState::Loading {
+                subject: subject @ Subject::Plan(_),
+                stmt,
+                ..
+            } => match Plan::from_page(stmt.engine, &page) {
+                Ok(plan) => plan.page(),
+                Err(error) => {
+                    self.state = ContentsState::Failed {
+                        subject: subject.clone(),
+                        error: error.to_string(),
+                    };
+                    return Landed::Read;
+                }
+            },
+            _ => page,
+        };
+
         match &mut self.state {
             ContentsState::Loading {
                 query: outstanding,

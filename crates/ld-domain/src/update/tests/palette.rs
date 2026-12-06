@@ -229,7 +229,7 @@ fn enter_closes_the_palette_and_focuses_the_panel_the_row_belongs_to() {
     assert_eq!(
         state.focus(),
         Panel::Contents,
-        "the row is Table contents', so Table contents is where it is pressed"
+        "the row is Results', so Results is where it is pressed"
     );
 }
 

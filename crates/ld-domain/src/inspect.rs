@@ -802,7 +802,7 @@ impl Inspector {
     pub fn title(&self) -> Vec<Segment> {
         let mut segments = match &self.subject {
             Subject::Table(table) => table.segments(),
-            Subject::Typed(_) => vec![Segment::plain(self.subject.label())],
+            Subject::Typed(_) | Subject::Plan(_) => vec![Segment::plain(self.subject.label())],
         };
 
         segments.push(Segment::plain(match &self.inspected {

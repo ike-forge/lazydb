@@ -3,7 +3,7 @@
 > One terminal UI for the databases you work with, in the tradition of
 > LazyGit and k9s.
 
-**Last updated:** 2026-11-16
+**Last updated:** 2026-12-06
 
 ---
 
@@ -36,11 +36,11 @@ name:
 | Paging | `LIMIT/OFFSET` | driver paging state |
 
 Concepts most SQL engines share but Cassandra lacks — foreign keys, check
-and unique constraints, transactions — are kept where they exist and simply
-absent elsewhere. They will matter again for MySQL, SQL Server and Oracle.
+and unique constraints, transactions, query plans — are kept where they exist
+and simply absent elsewhere. They will matter again for MySQL, SQL Server and Oracle.
 
-**Out of scope**, because they belong to one engine: query plans
-(`EXPLAIN`), server activity and locks, vacuum and bloat; table health,
+**Out of scope**, because they belong to one engine: server activity and
+locks, vacuum and bloat; table health,
 tombstones, tracing and per-request consistency switching; sequences,
 functions and partitions as objects.
 
@@ -77,7 +77,7 @@ options and keyspace replication, in an Options tab only such tables have.
 |---|---|---|
 | 1 | Objects | databases → schemas, or keyspaces → tables, views |
 | 2 | Structure | columns, keys, indexes, DDL |
-| 3 | Contents | the result grid: table rows or query results, paged |
+| 3 | Results | the result grid: table rows, query results or a query plan, paged |
 | 4 | Queries | editor and session log |
 
 ## 6. Roadmap

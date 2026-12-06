@@ -353,7 +353,7 @@ fn a_failure_notice_is_drawn_in_the_danger_style_rather_than_dimmed() {
     );
 
     let buffer = draw_state(40, 12, &state);
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let cell = buffer
         .cell((area.x + 1, area.y + 1))
         .expect("inside the panel");

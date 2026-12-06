@@ -4,7 +4,7 @@ Companion to [vision.md](vision.md). The structure is LazyPg's, itself
 LazyCassandra's; this document records what is shared, where an engine
 differs, and how one is added.
 
-**Last updated:** 2026-11-16
+**Last updated:** 2026-12-06
 
 ---
 
@@ -108,6 +108,7 @@ until each is answered:
 | Keywords, types, templates | `ld-domain/sql/{keywords,templates}/` |
 | Resolver, splitter, formatter quirks | `ld-domain/sql/{resolve,statements,format}.rs` |
 | Classification and built statements | `ld-domain/model/statement.rs` |
+| Asking for a plan and reading it | `ld-domain/plan.rs` |
 | Literals, cell parsing, row keys | `ld-domain/{literal,edit,key}.rs` |
 | DDL and identifier quoting | `ld-domain/create/` |
 | Labels and capabilities | `ld-domain/engine.rs` |
@@ -138,6 +139,12 @@ and shows the one chosen; text typed before any choice goes to the first
 connection that has none. A tick writes it at most every two seconds when it
 changed, and quitting writes it before the app exits. An unparsable file is
 reported and left alone, as `saved.toml` is.
+
+`ctrl-p` asks for the plan of the statement under the cursor; Postgres
+answers `EXPLAIN (FORMAT JSON)` without running it, and Results draws one
+row per node, depth-first, with the planner's estimates. A statement that is
+already an `EXPLAIN` runs as typed. Cassandra has no plans: the key is off
+the bar and faint in the palette.
 
 ## 7. Paging
 

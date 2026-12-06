@@ -13,6 +13,8 @@ repository.workspace = true
 async-trait.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+# Postgres explains a plan as JSON. A parser, no I/O.
+serde_json.workspace = true
 # A table of character display widths — no terminal, no runtime, no driver, so
 # architecture.md §2's rule holds. The grid's column widths are computed here
 # rather than in the renderer because the offsets they bound live here.

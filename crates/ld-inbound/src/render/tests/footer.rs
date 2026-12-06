@@ -1,7 +1,7 @@
 use super::*;
 
 fn contents_bottom(buffer: &Buffer) -> String {
-    let area = block_area(buffer, "Table contents");
+    let area = block_area(buffer, "Results");
 
     (area.x + 1..area.right() - 1)
         .filter_map(|x| buffer.cell((x, area.bottom() - 1)))
@@ -65,7 +65,7 @@ fn an_estimate_past_the_first_stop_is_drawn_in_the_warning_colour() {
             Some("more"),
         ),
     );
-    let area = block_area(&buffer, "Table contents");
+    let area = block_area(&buffer, "Results");
     let at = contents_bottom(&buffer)
         .chars()
         .position(|c| c == '≈')

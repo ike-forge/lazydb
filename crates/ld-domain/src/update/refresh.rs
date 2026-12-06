@@ -71,10 +71,7 @@ pub(crate) fn rerun_of(state: &State) -> Rerun {
 
     // The catalog may have changed the key `browse` orders by since the last
     // read, so the statement is rebuilt rather than kept.
-    let stmt = match &subject {
-        Subject::Table(table) => state.browse(table),
-        Subject::Typed(sql) => Statement::typed(state.engine(), sql),
-    };
+    let stmt = state.restate(&subject);
     if stmt.mutates() {
         return Rerun::Write;
     }

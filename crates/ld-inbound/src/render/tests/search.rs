@@ -63,7 +63,7 @@ fn the_marker_fits_flush_against_the_corner_it_is_tuned_for() {
 
     assert_eq!(
         border,
-        "╭ [1]-Objects  /ord ╮╭── [3]-Table contents ───────────────────────────────────────╮",
+        "╭ [1]-Objects  /ord ╮╭── [3]-Results ──────────────────────────────────────────────╮",
         "the widest term this width can hold, sitting flush with no gap and no overlap"
     );
 }
