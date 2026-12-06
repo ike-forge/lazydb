@@ -157,6 +157,11 @@ pub enum Msg {
         result: Result<Exported, ExportError>,
         took: Duration,
     },
+    /// Answers [`Effect::Watch`].
+    Waited {
+        query: QueryId,
+        wait: Result<Option<crate::plan::Wait>, DbError>,
+    },
     /// Answers [`Effect::ProbeTransaction`].
     Transaction {
         conn: ConnId,
@@ -188,6 +193,11 @@ pub enum Effect {
         cursor: Option<PagingState>,
     },
     Cancel(QueryId),
+    /// What `query`, still running on `conn`, waits on.
+    Watch {
+        conn: ConnId,
+        query: QueryId,
+    },
     /// Asked after a write, and after anything while a transaction is open.
     ProbeTransaction(ConnId),
     RecordHistory(Box<Statement>),
@@ -394,6 +404,12 @@ fn apply(state: &mut State, msg: Msg) -> Vec<Effect> {
 
         // No overlay: a failed browse disables one panel, not the application.
         Msg::Failed { query, error, .. } => query_failed(state, query, &error),
+        Msg::Waited { query, wait } => {
+            if state.contents.waited(query, wait) {
+                state.mark_dirty();
+            }
+            Vec::new()
+        }
         Msg::Transaction { conn, transaction } => {
             run::transaction_reported(state, conn, &transaction);
             Vec::new()
@@ -445,7 +461,17 @@ fn apply(state: &mut State, msg: Msg) -> Vec<Effect> {
 
 /// Repaints only on change: a tick arrives 25 times a second.
 fn tick(state: &mut State, now: Stamp) -> Vec<Effect> {
+    // The timer in the title moves once a second, frames or none.
+    if state.contents.running().is_some() && now != state.now {
+        state.mark_dirty();
+    }
     state.now = now;
+    let watch = state.conn_id().and_then(|conn| {
+        state
+            .contents
+            .ask_wait(now)
+            .map(|query| Effect::Watch { conn, query })
+    });
 
     let working = state.is_working();
     if state.loader.advance(working) {
@@ -462,11 +488,11 @@ fn tick(state: &mut State, now: Stamp) -> Vec<Effect> {
         state.mark_dirty();
     }
 
+    let mut effects: Vec<Effect> = watch.into_iter().collect();
     if state.buffers.due(now) {
-        return keep_buffer(state).into_iter().collect();
+        effects.extend(keep_buffer(state));
     }
-
-    Vec::new()
+    effects
 }
 
 fn editor_closed(state: &mut State, buffer: &str) -> Vec<Effect> {

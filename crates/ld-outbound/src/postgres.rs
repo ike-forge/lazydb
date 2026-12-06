@@ -18,9 +18,10 @@ use ld_domain::connection::Transaction;
 use ld_domain::model::{
     Catalog, ConnId, DbError, Page, PagingState, Row, Statement, StatementKind, Value,
 };
+use ld_domain::plan::Wait;
 use ld_domain::ports::{Database, SecretResolver as _};
 use ld_domain::posture::Posture;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 use tokio_postgres::config::SslMode as DriverSslMode;
 use tokio_postgres::error::SqlState;
 use tokio_postgres::types::{Kind, Type};
@@ -40,6 +41,13 @@ struct Open {
     cancel: CancelToken,
     tls: Option<MakeRustlsConnect>,
     request_timeout: Option<Duration>,
+    /// `client`'s backend, as `pg_stat_activity` lists it.
+    pid: i32,
+    /// To open `watcher` with.
+    config: tokio_postgres::Config,
+    /// Opened on the first [`Database::wait`]: `client` is busy with the
+    /// statement being watched.
+    watcher: Mutex<Option<Client>>,
 }
 
 impl std::fmt::Debug for Open {
@@ -133,30 +141,21 @@ impl Database for Postgres {
             }
         };
 
-        let client = match &tls {
-            None => {
-                let (client, connection) = config
-                    .connect(NoTls)
-                    .await
-                    .map_err(|error| connect_error(&error))?;
-                tokio::spawn(connection);
-                client
-            }
-            Some(tls) => {
-                let (client, connection) = config
-                    .connect(tls.clone())
-                    .await
-                    .map_err(|error| connect_error(&error))?;
-                tokio::spawn(connection);
-                client
-            }
-        };
+        let client = session(&config, tls.as_ref()).await?;
+        let pid = client
+            .query_one("SELECT pg_backend_pid()", &[])
+            .await
+            .and_then(|row| row.try_get(0))
+            .map_err(|error| db_error(&error))?;
 
         let open = Open {
             cancel: client.cancel_token(),
             client,
             tls,
             request_timeout: driver.request_timeout.map(|timeout| millis(timeout.get())),
+            pid,
+            config,
+            watcher: Mutex::new(None),
         };
         self.open.write().await.insert(conn, Arc::new(open));
 
@@ -166,6 +165,40 @@ impl Database for Postgres {
     async fn describe(&self, conn: ConnId) -> Result<Catalog, DbError> {
         let open = self.session(conn).await?;
         crate::catalog::describe(&open.client).await
+    }
+
+    /// A failed question drops the watcher; the next opens a fresh one.
+    async fn wait(&self, conn: ConnId) -> Result<Option<Wait>, DbError> {
+        let open = self.session(conn).await?;
+        let mut watcher = open.watcher.lock().await;
+        let client = match watcher.take() {
+            Some(client) => client,
+            None => {
+                within(
+                    open.request_timeout,
+                    session(&open.config, open.tls.as_ref()),
+                )
+                .await??
+            }
+        };
+
+        let pid = [&open.pid as &(dyn tokio_postgres::types::ToSql + Sync)];
+        let asked = client.query_opt(
+            "SELECT wait_event_type, wait_event FROM pg_stat_activity WHERE pid = $1",
+            &pid,
+        );
+        let row = within(open.request_timeout, asked)
+            .await?
+            .map_err(|error| db_error(&error))?;
+        *watcher = Some(client);
+
+        let named = |at| {
+            row.as_ref()
+                .and_then(|row| row.get::<_, Option<String>>(at))
+        };
+        Ok(named(0)
+            .zip(named(1))
+            .map(|(kind, event)| Wait { kind, event }))
     }
 
     /// Inside a block a later statement starts after the block did; an aborted
@@ -287,6 +320,30 @@ impl Resolved {
 
 fn millis(value: u32) -> Duration {
     Duration::from_millis(value.into())
+}
+
+async fn session(
+    config: &tokio_postgres::Config,
+    tls: Option<&MakeRustlsConnect>,
+) -> Result<Client, DbError> {
+    match tls {
+        None => {
+            let (client, connection) = config
+                .connect(NoTls)
+                .await
+                .map_err(|error| connect_error(&error))?;
+            tokio::spawn(connection);
+            Ok(client)
+        }
+        Some(tls) => {
+            let (client, connection) = config
+                .connect(tls.clone())
+                .await
+                .map_err(|error| connect_error(&error))?;
+            tokio::spawn(connection);
+            Ok(client)
+        }
+    }
 }
 
 async fn within<T>(limit: Option<Duration>, work: impl Future<Output = T>) -> Result<T, DbError> {

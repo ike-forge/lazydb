@@ -8,6 +8,9 @@ use super::graph::{Cell, Clock, Placed};
 /// Frames a dot takes to move one cell: about seven cells a second at 60 fps.
 const FRAMES_PER_CELL: u32 = 9;
 
+/// While it runs, rows are unknown: every edge flows at one sparse pace.
+const RUNNING_SPACING: u32 = 8;
+
 /// By the rows an edge carries, as SQL Server thickens its arrows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Weight {
@@ -128,15 +131,23 @@ pub(super) fn draw(canvas: &mut [Vec<Cell>], family: &Family, clock: Clock) {
         canvas[line][family.column] = (own.into, edge);
     }
 
-    if let Clock::At(frame) = clock {
-        for (&line, &rows) in lines.iter().zip(family.rows) {
-            dots(
-                canvas,
-                &path(line, first, trunk, head, family.column),
-                rows,
-                frame,
-            );
-        }
+    let (frame, running) = match clock {
+        Clock::Still => return,
+        Clock::At(frame) => (frame, false),
+        Clock::Running(frame) => (frame, true),
+    };
+    for (&line, &rows) in lines.iter().zip(family.rows) {
+        let spacing = if running {
+            Some(RUNNING_SPACING)
+        } else {
+            spacing(rows)
+        };
+        dots(
+            canvas,
+            &path(line, first, trunk, head, family.column),
+            spacing,
+            frame,
+        );
     }
 }
 
@@ -156,8 +167,8 @@ fn path(
     along.chain(up).chain(home).collect()
 }
 
-fn dots(canvas: &mut [Vec<Cell>], path: &[(usize, usize)], rows: u64, frame: u32) {
-    let Some(spacing) = spacing(rows) else {
+fn dots(canvas: &mut [Vec<Cell>], path: &[(usize, usize)], spacing: Option<u32>, frame: u32) {
+    let Some(spacing) = spacing else {
         return;
     };
     let moved = frame / FRAMES_PER_CELL;
@@ -255,5 +266,18 @@ mod tests {
         draw(&mut canvas, &family(&CHILDREN[..1], &[0]), Clock::At(7));
 
         assert_eq!(text(&canvas)[2], "    ◄────┤");
+    }
+
+    #[test]
+    fn while_running_even_an_empty_edge_flows() {
+        let mut canvas = canvas(10, 3);
+
+        draw(
+            &mut canvas,
+            &family(&CHILDREN[..1], &[0]),
+            Clock::Running(0),
+        );
+
+        assert_eq!(text(&canvas)[2], "    ◄───•┤");
     }
 }

@@ -291,11 +291,17 @@ impl ContentsPanel {
                 Ok(plan) => {
                     let page = plan.page();
                     self.plan = Some(plan);
-                    // A new plan in the graph reveals itself again.
-                    self.clock = 0;
+                    // A new plan reveals itself; an analysis fills in the
+                    // boxes already on screen.
+                    self.clock = match self.running.take() {
+                        Some(_) => self.clock.max(crate::plan::REVEAL_FRAMES),
+                        None => 0,
+                    };
                     page
                 }
                 Err(error) => {
+                    self.plan = None;
+                    self.running = None;
                     self.state = ContentsState::Failed {
                         subject: subject.clone(),
                         error: error.to_string(),

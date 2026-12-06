@@ -126,13 +126,32 @@ fn thousands(count: usize) -> String {
     out
 }
 
+/// ` · 12s · IO: DataFileRead`; `running` while it computes.
+fn running_note(running: &crate::contents::Running, now: crate::clock::Stamp) -> [Segment; 2] {
+    let wait = running.wait().map_or_else(
+        || "running".to_owned(),
+        |wait| format!("{}: {}", wait.kind, wait.event),
+    );
+    [
+        Segment::styled(
+            format!(" · {}", crate::contents::elapsed(running.seconds(now))),
+            Token::Severity(Severity::Warning),
+        ),
+        Segment::styled(format!(" · {wait}"), Token::Muted),
+    ]
+}
+
 pub(super) fn title(state: &State) -> Vec<Segment> {
     const BASE: &str = "Results";
 
     match state.contents.state() {
         ContentsState::Empty => vec![Segment::plain(BASE)],
         ContentsState::Loading { subject, .. } | ContentsState::Failed { subject, .. } => {
-            named(state.engine(), BASE, subject, None)
+            let mut segments = named(state.engine(), BASE, subject, None);
+            if let Some(running) = state.contents.running() {
+                segments.extend(running_note(running, state.now));
+            }
+            segments
         }
         ContentsState::Loaded { subject, page, .. } => {
             let mut segments = named(state.engine(), BASE, subject, Some(count(page)));
@@ -211,13 +230,17 @@ pub(super) fn body(state: &State) -> PanelBody {
     match state.contents.state() {
         // Names the action rather than the absence of one.
         ContentsState::Empty => waiting("Press Enter on a table"),
+        ContentsState::Loading { .. } | ContentsState::Loaded { .. }
+            if state.contents.shows_graph() =>
+        {
+            graph(state)
+        }
         ContentsState::Loading { .. } => waiting("Loading rows…"),
         // The panel owns the reason; the trail keeps the history.
         ContentsState::Failed { error, .. } => PanelBody::Notice {
             text: error.clone(),
             token: Some(Token::Severity(Severity::Danger)),
         },
-        ContentsState::Loaded { .. } if state.contents.shows_graph() => graph(state),
         ContentsState::Loaded { subject, page, .. } => grid(state, subject, page),
     }
 }
@@ -230,9 +253,12 @@ fn graph(state: &State) -> PanelBody {
     let graph = crate::plan::Graph::draw(
         plan,
         selected.unwrap_or(usize::MAX),
-        match state.config.motion {
-            crate::config::Motion::On => crate::plan::Clock::At(state.contents.clock()),
-            crate::config::Motion::Off => crate::plan::Clock::Still,
+        match (state.config.motion, state.contents.running()) {
+            (crate::config::Motion::Off, _) => crate::plan::Clock::Still,
+            (crate::config::Motion::On, Some(_)) => {
+                crate::plan::Clock::Running(state.contents.clock())
+            }
+            (crate::config::Motion::On, None) => crate::plan::Clock::At(state.contents.clock()),
         },
     );
 

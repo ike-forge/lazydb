@@ -42,6 +42,13 @@ pub trait Database: Send + Sync {
         page_size: PageSize,
         cursor: Option<&PagingState>,
     ) -> Result<Page, DbError>;
+
+    /// What the statement running on `conn` waits on. Asked beside it, so
+    /// the adapter needs a second session.
+    async fn wait(&self, conn: ConnId) -> Result<Option<crate::plan::Wait>, DbError> {
+        let _ = conn;
+        Err(DbError::Invalid("no activity to watch".to_owned()))
+    }
 }
 
 #[async_trait]

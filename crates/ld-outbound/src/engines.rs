@@ -8,6 +8,7 @@ use ld_domain::Engine;
 use ld_domain::config::{ConnectionConfig, DriverConfig, PageSize};
 use ld_domain::connection::Transaction;
 use ld_domain::model::{Catalog, ConnId, DbError, Page, PagingState, Statement};
+use ld_domain::plan::Wait;
 use ld_domain::ports::Database;
 use ld_domain::posture::Posture;
 use tokio::sync::RwLock;
@@ -62,6 +63,10 @@ impl Database for Engines {
 
     async fn describe(&self, conn: ConnId) -> Result<Catalog, DbError> {
         self.route(conn).await?.describe(conn).await
+    }
+
+    async fn wait(&self, conn: ConnId) -> Result<Option<Wait>, DbError> {
+        self.route(conn).await?.wait(conn).await
     }
 
     async fn transaction(&self, conn: ConnId) -> Result<Transaction, DbError> {

@@ -124,6 +124,14 @@ pub(crate) fn run(
 
         Effect::Cancel(query) => running.abort(*query),
 
+        Effect::Watch { conn, query } => {
+            let (tx, cluster, conn, query) = (tx.clone(), Arc::clone(cluster), *conn, *query);
+            tokio::spawn(async move {
+                let wait = cluster.wait(conn).await;
+                let _sent = tx.send(Msg::Waited { query, wait }.into());
+            });
+        }
+
         Effect::ProbeTransaction(conn) => {
             let (tx, cluster, conn) = (tx.clone(), Arc::clone(cluster), *conn);
             tokio::spawn(async move {

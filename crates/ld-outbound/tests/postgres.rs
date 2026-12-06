@@ -603,3 +603,30 @@ async fn a_plan_reads_back_as_a_tree_of_nodes() {
         "{nodes:?}"
     );
 }
+
+#[tokio::test]
+async fn a_running_statement_reports_what_it_waits_on() {
+    let db = std::sync::Arc::new(connected(Posture::ReadOnly, DriverConfig::default()).await);
+    let sleeper = {
+        let db = std::sync::Arc::clone(&db);
+        tokio::spawn(async move { db.execute(conn(), &read("SELECT pg_sleep(2)")).await })
+    };
+
+    let mut seen = None;
+    for _ in 0..20 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        seen = db.wait(conn()).await.unwrap();
+        if seen.is_some() {
+            break;
+        }
+    }
+
+    assert_eq!(
+        seen,
+        Some(ld_domain::plan::Wait {
+            kind: "Timeout".to_owned(),
+            event: "PgSleep".to_owned(),
+        })
+    );
+    sleeper.await.unwrap().unwrap();
+}

@@ -330,6 +330,7 @@ pub(super) fn submit_into_contents(
     match submit(state, stmt.clone()) {
         Ok((query, submitted)) => {
             state.contents.requested(query, subject, stmt);
+            state.contents.start_running(state.now);
             effects.extend(submitted);
         }
         Err(error) => {

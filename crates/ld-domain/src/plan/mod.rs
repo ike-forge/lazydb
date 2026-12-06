@@ -50,6 +50,14 @@ pub struct Plan {
     pub root: Node,
 }
 
+/// What a running statement waits on, as `pg_stat_activity` names it: `IO`
+/// and `DataFileRead`, say. None while it computes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wait {
+    pub kind: String,
+    pub event: String,
+}
+
 /// Costs are in the planner's arbitrary units; `rows` is its estimate.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Node {
@@ -86,6 +94,17 @@ pub const COLUMNS: [&str; 5] = ["node", "startup cost", "total cost", "rows", "w
 pub const ANALYZED_COLUMNS: [&str; 3] = ["actual rows", "loops", "actual ms"];
 
 impl Plan {
+    /// Without what ran: shown again while it runs anew.
+    #[must_use]
+    pub fn estimate(mut self) -> Self {
+        fn forget(node: &mut Node) {
+            node.actual = None;
+            node.children.iter_mut().for_each(forget);
+        }
+        forget(&mut self.root);
+        self
+    }
+
     /// `page` is the one-cell answer to [`explaining`]'s statement.
     ///
     /// # Errors

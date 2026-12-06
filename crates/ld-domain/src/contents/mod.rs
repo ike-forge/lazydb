@@ -4,7 +4,10 @@
 mod filter;
 mod grid_page;
 mod paging;
+mod running;
 mod subject;
+
+pub use running::{Running, elapsed};
 
 pub use filter::Filter;
 pub use grid_page::{GridPage, Order, Sort};
@@ -41,6 +44,8 @@ pub struct ContentsPanel {
     plan_view: PlanView,
     /// Frames since the graph was last opened or redrawn from a new plan.
     clock: u32,
+    /// Only while the panel loads the plan being analyzed.
+    running: Option<Running>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -147,7 +152,36 @@ impl ContentsPanel {
 
     #[must_use]
     pub fn shows_graph(&self) -> bool {
-        self.plan.is_some() && self.plan_view == PlanView::Graph
+        self.plan.is_some() && (self.plan_view == PlanView::Graph || self.running().is_some())
+    }
+
+    #[must_use]
+    pub fn running(&self) -> Option<&Running> {
+        self.running
+            .as_ref()
+            .filter(|_| matches!(self.state, ContentsState::Loading { .. }))
+    }
+
+    /// The query to ask the cluster about, when a question is due.
+    pub fn ask_wait(&mut self, now: crate::clock::Stamp) -> Option<QueryId> {
+        let query = self.outstanding()?;
+        matches!(self.state, ContentsState::Loading { .. }).then_some(())?;
+        self.running.as_mut()?.ask(now).then_some(query)
+    }
+
+    /// A late answer is dropped.
+    pub fn waited(
+        &mut self,
+        query: QueryId,
+        wait: Result<Option<crate::plan::Wait>, DbError>,
+    ) -> bool {
+        if self.outstanding() != Some(query) {
+            return false;
+        }
+        self.running.as_mut().is_some_and(|running| {
+            running.answered(wait);
+            true
+        })
     }
 
     /// To the first child, or to the parent.
@@ -224,7 +258,14 @@ impl ContentsPanel {
     pub fn requested(&mut self, query: QueryId, subject: Subject, stmt: Statement) {
         // What was typed addressed the old content's rows.
         self.draft = None;
-        self.plan = None;
+        // An analysis shows the estimate it replaces while it runs.
+        self.plan = match subject {
+            Subject::Plan(_, crate::plan::Analysis::Analyzed) => {
+                self.plan.take().map(Plan::estimate)
+            }
+            _ => None,
+        };
+        self.running = None;
         self.state = ContentsState::Loading {
             query,
             subject,
@@ -240,6 +281,14 @@ impl ContentsPanel {
         self.column_scroll = ColumnScroll::default();
         self.rows = Selection::default();
         self.columns = Selection::default();
+    }
+
+    /// Called once the request is out; without a plan to show it is a plain
+    /// load.
+    pub fn start_running(&mut self, now: crate::clock::Stamp) {
+        if self.plan.is_some() && matches!(self.state, ContentsState::Loading { .. }) {
+            self.running = Some(Running::new(now));
+        }
     }
 
     pub fn keep_draft(&mut self, form: Inspector) {
@@ -268,6 +317,8 @@ impl ContentsPanel {
 
         match &mut self.state {
             ContentsState::Loading { subject, .. } => {
+                self.plan = None;
+                self.running = None;
                 self.state = ContentsState::Failed {
                     subject: subject.clone(),
                     error: error.to_string(),

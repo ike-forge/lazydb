@@ -37,6 +37,9 @@ pub(super) type Cell = (char, Option<Token>);
 pub enum Clock {
     Still,
     At(u32),
+    /// The statement runs: every edge flows alike and nothing is hot, since
+    /// the estimate says neither what flows nor what costs.
+    Running(u32),
 }
 
 /// The whole reveal, deepest level first, about half a second at 60 fps.
@@ -56,6 +59,7 @@ enum Shown {
 /// Leaves appear first: rows start there.
 fn shown(depth: usize, deepest: usize, clock: Clock) -> Shown {
     let Clock::At(frame) = clock else {
+        // A running plan was on screen already.
         return Shown::Whole;
     };
     let levels = u32::try_from(deepest + 1).unwrap_or(u32::MAX);
@@ -215,15 +219,18 @@ struct Look {
     border: Option<Token>,
     /// Every text token, `None` for the texts' own.
     faint: bool,
+    /// Heat withheld: the share is an estimate under a running statement.
+    cool: bool,
 }
 
 impl Look {
     fn of(texts: &Texts, selected: bool, seen: Shown, clock: Clock) -> Self {
-        let lit = match clock {
-            Clock::Still => false,
-            Clock::At(frame) => (frame / PULSE_FRAMES).is_multiple_of(2),
+        let (lit, heat) = match clock {
+            Clock::Still => (false, texts.heat),
+            Clock::At(frame) => ((frame / PULSE_FRAMES).is_multiple_of(2), texts.heat),
+            Clock::Running(_) => (false, None),
         };
-        let border = match (selected, texts.heat) {
+        let border = match (selected, heat) {
             (true, _) => Token::Focused,
             (false, Some(heat)) if lit => heat,
             (false, _) => Token::Muted,
@@ -233,6 +240,7 @@ impl Look {
         Self {
             border: Some(if faint { Token::Faint } else { border }),
             faint,
+            cool: heat.is_none(),
         }
     }
 
@@ -241,6 +249,14 @@ impl Look {
             Some(Token::Faint)
         } else {
             token
+        }
+    }
+
+    const fn hot(self, heat: Option<Token>) -> Option<Token> {
+        if self.cool {
+            self.text(None)
+        } else {
+            self.text(heat)
         }
     }
 }
@@ -270,7 +286,7 @@ fn framed(canvas: &mut [Vec<Cell>], at: Placed, texts: &Texts, look: Look) {
         top + 1,
         left + 2,
         &cut(&texts.operation, inner),
-        look.text(texts.heat),
+        look.hot(texts.heat),
     );
     write(
         canvas,
@@ -292,7 +308,7 @@ fn framed(canvas: &mut [Vec<Cell>], at: Placed, texts: &Texts, look: Look) {
         top + 3,
         right - 1 - texts.share.len(),
         &texts.share,
-        look.text(texts.heat),
+        look.hot(texts.heat),
     );
 }
 

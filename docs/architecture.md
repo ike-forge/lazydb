@@ -168,6 +168,14 @@ an edge is as heavy as the rows it carries (light under 100, heavy under
 with more rows and absent where none flowed. A box of 20% or more pulses
 once a second. Rows are what ran once analyzed, the estimate before.
 
+While `a` runs, the estimate stays on screen as a graph, heat withheld and
+every edge flowing alike, with the elapsed time and the statement's wait in
+the title. Postgres has no per-node progress for a running query, so that
+wait is all there is: `Database::wait` reads `pg_stat_activity` for the
+session's backend over a second session, opened on the first question. The
+domain asks once a second, one question at a time, and stops after the
+first failure. The analyzed plan fills the same boxes without a reveal.
+
 ## 7. Paging
 
 Postgres has no resumable paging state: table browse is `LIMIT/OFFSET`

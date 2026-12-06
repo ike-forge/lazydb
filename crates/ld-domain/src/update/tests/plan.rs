@@ -329,3 +329,134 @@ fn reopening_the_graph_replays_its_reveal() {
 
     assert_eq!(state.contents.clock(), 0);
 }
+
+fn analyzing() -> State {
+    let mut state = planned();
+    state.now = Stamp::from_unix(100);
+    press(&mut state, Key::Char('a'));
+    press(&mut state, Key::Char('y'));
+    state
+}
+
+fn watches(effects: &[Effect]) -> usize {
+    effects
+        .iter()
+        .filter(|effect| matches!(effect, Effect::Watch { .. }))
+        .count()
+}
+
+#[test]
+fn an_analysis_keeps_the_estimate_on_screen_as_a_graph_while_it_runs() {
+    let state = analyzing();
+
+    assert!(state.contents.running().is_some());
+    assert!(state.contents.plan().is_some());
+    assert_eq!(
+        state.contents.plan_view(),
+        crate::contents::PlanView::Tree,
+        "the tree comes back once it lands"
+    );
+    assert!(matches!(
+        crate::view::view_model(&state).panels[2].body,
+        crate::view::PanelBody::Graph { .. }
+    ));
+}
+
+#[test]
+fn a_running_analysis_asks_what_it_waits_on_once_a_second() {
+    let mut state = analyzing();
+
+    assert_eq!(
+        watches(&update(&mut state, Msg::Tick(Stamp::from_unix(100)))),
+        1
+    );
+    assert_eq!(
+        watches(&update(&mut state, Msg::Tick(Stamp::from_unix(101)))),
+        0,
+        "the first answer is still owed"
+    );
+
+    let query = state.contents.outstanding().expect("running");
+    update(
+        &mut state,
+        Msg::Waited {
+            query,
+            wait: Ok(Some(crate::plan::Wait {
+                kind: "IO".to_owned(),
+                event: "DataFileRead".to_owned(),
+            })),
+        },
+    );
+    assert_eq!(
+        watches(&update(&mut state, Msg::Tick(Stamp::from_unix(102)))),
+        1
+    );
+
+    let title = crate::view::view_model(&state).panels[2].title.tabs()[0]
+        .segments()
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .collect::<String>();
+    assert!(title.ends_with(" · 2s · IO: DataFileRead"), "{title}");
+}
+
+#[test]
+fn a_failed_question_stops_the_questions_but_not_the_timer() {
+    let mut state = analyzing();
+    update(&mut state, Msg::Tick(Stamp::from_unix(100)));
+    let query = state.contents.outstanding().expect("running");
+
+    update(
+        &mut state,
+        Msg::Waited {
+            query,
+            wait: Err(DbError::Unreachable("refused".to_owned())),
+        },
+    );
+
+    assert_eq!(
+        watches(&update(&mut state, Msg::Tick(Stamp::from_unix(105)))),
+        0
+    );
+    assert!(state.contents.running().is_some());
+}
+
+#[test]
+fn the_analyzed_plan_fills_in_without_replaying_the_reveal() {
+    let mut state = analyzing();
+
+    answer_plan(&mut state, JOIN_PLAN);
+
+    assert!(state.contents.running().is_none());
+    assert!(state.contents.clock() >= crate::plan::REVEAL_FRAMES);
+    assert!(state.contents.plan().is_some());
+}
+
+#[test]
+fn a_failed_analysis_drops_the_estimate() {
+    let mut state = analyzing();
+    let query = state.contents.outstanding().expect("running");
+
+    update(
+        &mut state,
+        Msg::Failed {
+            query,
+            error: DbError::Invalid("boom".to_owned()),
+            took: std::time::Duration::ZERO,
+        },
+    );
+
+    assert!(state.contents.plan().is_none());
+    assert!(!state.contents.shows_graph());
+}
+
+#[test]
+fn a_plain_explain_does_not_run_a_timer() {
+    let mut state = planned();
+
+    assert_eq!(
+        watches(&update(&mut state, Msg::Tick(Stamp::from_unix(5)))),
+        0
+    );
+    assert!(state.contents.running().is_none());
+}
