@@ -32,6 +32,25 @@ pub struct ContentsPanel {
     search: Option<Search>,
     /// The insert form of a write the cluster refused, for `i` to give back.
     draft: Option<Inspector>,
+    pub zoom: Zoom,
+}
+
+/// Whether Results takes the whole frame. Leaving the panel ends it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Zoom {
+    #[default]
+    Panels,
+    Results,
+}
+
+impl Zoom {
+    #[must_use]
+    pub const fn toggled(self) -> Self {
+        match self {
+            Self::Panels => Self::Results,
+            Self::Results => Self::Panels,
+        }
+    }
 }
 
 /// Changes only the highlight: both cursors move on the same keys in every

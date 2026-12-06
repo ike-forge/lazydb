@@ -53,6 +53,18 @@ impl PanelRects {
         }
     }
 
+    /// Results over every panel's room; the others keep their rects so the
+    /// domain's page sizes do not jump while they are hidden.
+    #[must_use]
+    pub const fn zoomed(self) -> Rect {
+        Rect::new(
+            self.tables.x,
+            self.tables.y,
+            self.bar.width,
+            self.bar.y - self.tables.y,
+        )
+    }
+
     /// Produced with the panels, so nobody draws the bar over one of their
     /// rows.
     #[must_use]

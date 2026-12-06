@@ -93,6 +93,7 @@ impl State {
             Panel::Contents => {
                 self.contents.rows.clear();
                 self.contents.columns.clear();
+                self.contents.zoom = crate::contents::Zoom::Panels;
             }
             // The panel's unfocused height follows its buffer, so Logs must not
             // stay drawn unfocused.

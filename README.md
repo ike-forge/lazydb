@@ -128,6 +128,7 @@ The bottom bar shows what the focused panel takes; `?` lists all of it.
 | `Enter` | Open a table; inspect a row or cell |
 | `m` · `v` · `y` | Cycle row / column / cell mode · select rows · copy |
 | `s` / `f` / `c` | Sort / filter / clear filter, in column mode, on fetched rows |
+| `z` | Zoom Results to the whole frame; leaving the panel ends it |
 | `r` | Re-read the schema in Objects; re-run the read in Results |
 | `p` / `P` | Fetch the next page / every page |
 | `Y` | Copy the selected rows as `INSERT` statements |

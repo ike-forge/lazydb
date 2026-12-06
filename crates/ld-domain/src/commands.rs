@@ -302,6 +302,11 @@ const CONTENTS: &[Command] = &[
         "cycle selection mode",
         Run::In(Panel::Contents),
     ),
+    Command::new(
+        &[Stroke::key(Key::Char('z'))],
+        "zoom in and out",
+        Run::In(Panel::Contents),
+    ),
     // Inert: they answer in column mode alone.
     Command::new(
         &[Stroke::key(Key::Char('s'))],

@@ -1,6 +1,7 @@
 //! Drawing a frame.
 
 use ld_domain::ViewModel;
+use ld_domain::contents::Zoom;
 use ld_domain::geometry::Geometry;
 use ld_domain::panel::Panel;
 use ld_domain::style::Token;
@@ -27,6 +28,29 @@ const THUMB: &str = "▐";
 pub struct Rendered {
     pub geometry: Geometry,
     pub map: FrameMap,
+}
+
+/// The hint bar, the overlay and the toast: everything drawn over the panels.
+fn render_over_panels(
+    frame: &mut Frame,
+    view: &ViewModel,
+    hint_bar: Rect,
+    beneath: Theme,
+    theme: Theme,
+) -> Wrapped {
+    // Under a modal the bar names keys the modal has claimed.
+    frame.render_widget(
+        crate::hints::line(&view.hints, hint_bar.width, beneath),
+        hint_bar,
+    );
+
+    let wrapped = render_overlay(frame, view, hint_bar, theme);
+
+    if let Some(toast) = &view.toast {
+        crate::toast::render(frame, toast.severity, &toast.message, theme);
+    }
+
+    wrapped
 }
 
 /// The domain's only way to learn panel heights and how Ddl wrapped.
@@ -57,7 +81,14 @@ pub fn render(frame: &mut Frame, view: &ViewModel, theme: Theme) -> Rendered {
     let mut hits: [PanelHit; 4] = std::array::from_fn(|_| PanelHit::default());
 
     for (index, panel) in view.panels.iter().enumerate() {
-        let area = rects.get(panel.panel);
+        let area = match (view.zoom, panel.panel) {
+            (Zoom::Results, Panel::Contents) => rects.zoomed(),
+            (Zoom::Results, _) => {
+                heights[index] = usize::from(rects.get(panel.panel).height.saturating_sub(2));
+                continue;
+            }
+            (Zoom::Panels, _) => rects.get(panel.panel),
+        };
 
         // No focused panel under a modal; muting only the accent made the last
         // panel the faintest on screen.
@@ -122,18 +153,7 @@ pub fn render(frame: &mut Frame, view: &ViewModel, theme: Theme) -> Rendered {
         hits[index] = PanelHit::new(panel.panel, area, inner, tabs, body.as_ref());
     }
 
-    let hint_bar = rects.bar();
-    // Under a modal the bar names keys the modal has claimed.
-    frame.render_widget(
-        crate::hints::line(&view.hints, hint_bar.width, beneath),
-        hint_bar,
-    );
-
-    let wrapped = render_overlay(frame, view, hint_bar, theme);
-
-    if let Some(toast) = &view.toast {
-        crate::toast::render(frame, toast.severity, &toast.message, theme);
-    }
+    let wrapped = render_over_panels(frame, view, rects.bar(), beneath, theme);
 
     Rendered {
         geometry: Geometry::new(heights, ddl_lines, room.command_rows)

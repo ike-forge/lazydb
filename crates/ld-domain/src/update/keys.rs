@@ -173,6 +173,9 @@ pub(super) fn panel_key(state: &mut State, key: Key) -> Vec<Effect> {
         Key::Char('c') if columnar(state) => {
             state.contents.set_filter(column_of(state), None);
         }
+        Key::Char('z') if state.focus() == Panel::Contents => {
+            state.contents.zoom = state.contents.zoom.toggled();
+        }
         Key::Char('d') => open_drop(state),
         Key::Char('i') => open_insert(state),
         Key::Char('r') => return refresh(state),

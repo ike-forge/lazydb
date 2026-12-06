@@ -54,6 +54,7 @@ pub struct ViewModel {
     /// The modal button held down with the pointer still over it.
     pub pressed: Option<crate::pointer::Press>,
     pub slide: Option<crate::slide::Slide>,
+    pub zoom: crate::contents::Zoom,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -660,6 +661,7 @@ pub fn view_model(state: &State) -> ViewModel {
         theme: state.theme.clone(),
         pressed: state.held.filter(|held| held.over).map(|held| held.press),
         slide: state.slide,
+        zoom: state.contents.zoom,
         toast: state.toast.as_ref().map(|toast| ToastLine {
             severity: toast.severity(),
             message: toast.message().to_owned(),

@@ -374,3 +374,22 @@ fn a_failed_query_shows_in_the_panel_and_not_over_it() {
         "one panel failing must not interrupt the whole application"
     );
 }
+
+#[test]
+fn z_zooms_results_and_leaving_the_panel_ends_it() {
+    let mut state = contents_state();
+
+    press(&mut state, Key::Char('z'));
+    assert_eq!(state.contents.zoom, crate::contents::Zoom::Results);
+    assert_eq!(
+        crate::view::view_model(&state).zoom,
+        crate::contents::Zoom::Results
+    );
+
+    press(&mut state, Key::Char('z'));
+    assert_eq!(state.contents.zoom, crate::contents::Zoom::Panels);
+
+    press(&mut state, Key::Char('z'));
+    press(&mut state, Key::Tab);
+    assert_eq!(state.contents.zoom, crate::contents::Zoom::Panels);
+}

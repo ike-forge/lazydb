@@ -324,3 +324,15 @@ fn a_frame_below_the_minimum_measures_nothing() {
 
     assert_eq!(geometry, Geometry::default());
 }
+
+#[test]
+fn a_zoomed_results_panel_takes_every_panel_row() {
+    let mut state = State::default();
+    state.focus_on(Panel::Contents);
+    state.contents.zoom = ld_domain::contents::Zoom::Results;
+
+    let buffer = draw_state(40, 12, &state);
+
+    assert_eq!(row(&buffer, 0), "╭── [3]-Results ───────────────────────╮");
+    assert_eq!(row(&buffer, 10), "╰──────────────────────────────────────╯");
+}
