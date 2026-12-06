@@ -87,14 +87,12 @@ fn a_qualified_prefix_offers_that_namespaces_tables() {
 }
 
 #[test]
-fn an_unqualified_table_comes_from_the_namespace_the_tree_is_on() {
-    // The Tables cursor is on `shop`, so a bare `orders` is completable and
-    // outranks a keyword after `FROM`.
+fn a_table_position_offers_tables_qualified_ahead_of_keywords() {
     let state = editing("SELECT * FROM ord");
 
     assert_eq!(
         offered(&state),
-        vec!["orders".to_owned(), "ORDER".to_owned()],
+        vec!["shop.orders".to_owned(), "ORDER".to_owned()],
         "a table position wants a name before it wants grammar"
     );
 }

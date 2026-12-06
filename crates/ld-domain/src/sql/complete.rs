@@ -90,9 +90,6 @@ pub struct Completion {
     candidates: Vec<Candidate>,
     selected: usize,
     replaced: usize,
-    /// False for a popup nobody asked for over no word: `⏎` there still splits
-    /// the line, or `WHERE a = 1 AND ⏎` would type a column.
-    claims_enter: bool,
     /// Measured against the text the offers were made against, so a `FROM` is
     /// written before the word is rewritten.
     statement_end: usize,
@@ -107,11 +104,6 @@ impl Completion {
     #[must_use]
     pub const fn selected(&self) -> usize {
         self.selected
-    }
-
-    #[must_use]
-    pub const fn claims_enter(&self) -> bool {
-        self.claims_enter
     }
 
     /// Wraps: the list is short.
@@ -214,7 +206,6 @@ pub fn suggest(
         candidates,
         selected: 0,
         replaced: prefix.chars().count(),
-        claims_enter: !unprompted,
         statement_end: statement_end(&scanned, offset),
     })
 }
@@ -229,9 +220,8 @@ fn names_at(
 ) -> Vec<Candidate> {
     match (context.expects, context.tables.as_slice()) {
         (Expect::Column, [table]) => columns_of(schema, &resolved(table, namespace), ""),
-        (Expect::Table, _) => namespace
+        (Expect::Table, _) => tables_anywhere(schema, context, namespace, "")
             .into_iter()
-            .flat_map(|namespace| tables_of(schema, namespace, ""))
             .chain(schemas(schema, ""))
             .take(MOST)
             .collect(),
@@ -257,7 +247,7 @@ fn grammar(
         (Some(qualifier), Expect::Keyword | Expect::Table) => tables_of(schema, qualifier, prefix),
         (Some(_), _) => Vec::new(),
         (None, Expect::Column) => columns(engine, schema, context, namespace, prefix),
-        (None, Expect::Table) => names_first(engine, schema, namespace, prefix),
+        (None, Expect::Table) => names_first(engine, schema, context, namespace, prefix),
         (None, Expect::Schema) => schemas(schema, prefix),
         (None, Expect::Type) => types(engine, prefix),
         (None, Expect::Property) => properties(engine, prefix),
@@ -356,16 +346,58 @@ fn tables_of(schema: Option<&Catalog>, namespace: &str, prefix: &str) -> Vec<Can
 fn names_first(
     engine: Engine,
     schema: Option<&Catalog>,
+    context: &Context,
     namespace: Option<&str>,
     prefix: &str,
 ) -> Vec<Candidate> {
-    let tables = namespace
+    tables_anywhere(schema, context, namespace, prefix)
         .into_iter()
-        .flat_map(|namespace| tables_of(schema, namespace, prefix));
-
-    tables
         .chain(schemas(schema, prefix))
         .chain(keywords(engine, prefix))
+        .take(MOST)
+        .collect()
+}
+
+/// Every namespace's, nearest first: those the statement already names, then
+/// the one Tables shows, then the rest in display order. Written qualified:
+/// nothing sets a search path or keyspace, so a bare name would resolve against
+/// the server's default rather than the panel's.
+fn tables_anywhere(
+    schema: Option<&Catalog>,
+    context: &Context,
+    namespace: Option<&str>,
+    prefix: &str,
+) -> Vec<Candidate> {
+    let Some(schema) = schema else {
+        return Vec::new();
+    };
+
+    let mut order: Vec<&str> = Vec::new();
+    let named = context
+        .tables
+        .iter()
+        .filter_map(|table| table.namespace.as_deref());
+    let rest = schema
+        .schemas_in_display_order()
+        .map(|namespace| namespace.name.as_str());
+    for name in named.chain(namespace).chain(rest) {
+        if !order.contains(&name) {
+            order.push(name);
+        }
+    }
+
+    order
+        .into_iter()
+        .filter_map(|name| schema.schemas.get(name))
+        .flat_map(|namespace| {
+            namespace
+                .tables
+                .keys()
+                .filter(|table| matches(table, prefix))
+                .map(|table| {
+                    Candidate::plain(format!("{}.{table}", namespace.name), CandidateKind::Table)
+                })
+        })
         .take(MOST)
         .collect()
 }
@@ -832,18 +864,33 @@ mod tests {
     fn a_separator_in_a_select_list_offers_the_tables_columns_unasked() {
         let completion = offers_at("SELECT id, ", " FROM shop.orders", Trigger::Typed);
 
-        assert!(
-            !completion.as_ref().expect("offers").claims_enter(),
-            "nobody asked, so ⏎ still splits the line"
-        );
         assert_eq!(texts(completion), ["id", "line", "region", "total"]);
+    }
+
+    #[test]
+    fn a_table_position_reaches_every_namespace_whatever_the_panel_shows() {
+        assert_eq!(offers("SELECT * FROM ke", None), ["secrets.keys"]);
+        assert_eq!(
+            offers("SELECT * FROM ke", Some("shop")),
+            ["secrets.keys"],
+            "the panel orders the namespaces, it does not hide any"
+        );
+    }
+
+    #[test]
+    fn a_namespace_the_statement_names_comes_first() {
+        let joined = offers("SELECT * FROM secrets.keys INNER JOIN k", None);
+        let shown = offers("SELECT * FROM shop.orders JOIN ", Some("secrets"));
+
+        assert_eq!(joined.first().map(String::as_str), Some("secrets.keys"));
+        assert_eq!(shown.first().map(String::as_str), Some("shop.customers"));
     }
 
     #[test]
     fn a_table_position_offers_its_tables_unasked() {
         let offered = texts(offers_at("SELECT * FROM ", "", Trigger::Typed));
 
-        assert!(offered.contains(&"orders".to_owned()));
+        assert!(offered.contains(&"shop.orders".to_owned()));
         assert!(
             offered.contains(&"secrets".to_owned()),
             "and the namespaces"
@@ -876,10 +923,9 @@ mod tests {
     }
 
     #[test]
-    fn asking_offers_against_no_word_and_claims_enter() {
+    fn asking_offers_against_no_word() {
         let completion = offers_at("SELECT ", " FROM shop.orders", Trigger::Asked);
 
-        assert!(completion.as_ref().expect("offers").claims_enter());
         assert_eq!(texts(completion), ["id", "line", "region", "total"]);
     }
 

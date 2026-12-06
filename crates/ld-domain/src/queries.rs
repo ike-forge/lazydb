@@ -306,8 +306,6 @@ impl QueriesPanel {
         // a newline, is wanted. `←`/`→` stay motions.
         if let Some(completion) = self.completion.take() {
             match key {
-                // Dropped, so the newline below is typed.
-                Key::Enter if !completion.claims_enter() => {}
                 Key::Tab | Key::Enter => {
                     completion.accept(&mut self.buffer);
                     return Some(Refresh::Close);
@@ -510,18 +508,6 @@ mod tests {
             typed("select").completion().is_none(),
             "the only offer would be the word already typed"
         );
-    }
-
-    #[test]
-    fn enter_under_an_unasked_popup_splits_the_line() {
-        let mut panel = typed("SELECT * FROM ");
-        assert!(
-            panel.completion().is_some(),
-            "a table position offers tables"
-        );
-
-        assert_eq!(panel.edit(Key::Enter, 1), Some(Refresh::Recompute));
-        assert_eq!(panel.buffer().text(), "SELECT * FROM \n");
     }
 
     #[test]
