@@ -34,6 +34,16 @@ pub struct Schema {
     pub options: Options,
     /// Every relation kind; [`Table::kind`] tells them apart.
     pub tables: BTreeMap<String, Table>,
+    /// A keyspace's user-defined types; Postgres's types are not read.
+    pub types: BTreeMap<String, UserType>,
+}
+
+/// A Cassandra user-defined type, which a column names by its `type_name`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct UserType {
+    pub name: String,
+    /// Name and type, in declared order. Types as the server renders them.
+    pub fields: Vec<(String, String)>,
 }
 
 impl Schema {
@@ -44,6 +54,7 @@ impl Schema {
             kind: SchemaKind::of(engine, name),
             options: Options::default(),
             tables: BTreeMap::new(),
+            types: BTreeMap::new(),
         }
     }
 

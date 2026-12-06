@@ -18,10 +18,15 @@ pub const INDEXES: &str =
 
 pub const VIEWS: &str = "SELECT * FROM system_schema.views";
 
-pub const ALL: [(&str, &str); 5] = [
+/// `field_names` and `field_types` pair by position.
+pub const TYPES: &str =
+    "SELECT keyspace_name, type_name, field_names, field_types FROM system_schema.types";
+
+pub const ALL: [(&str, &str); 6] = [
     ("keyspaces", KEYSPACES),
     ("tables", TABLES),
     ("columns", COLUMNS),
     ("indexes", INDEXES),
     ("views", VIEWS),
+    ("types", TYPES),
 ];

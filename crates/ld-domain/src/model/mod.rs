@@ -17,7 +17,7 @@ pub use page::{Page, PagingState, Row};
 pub use schema::{
     Catalog, Column, ColumnDefault, ColumnKind, Constraint, ConstraintKind, ForeignKey, Index,
     KeyColumn, KeyRole, Options, PrimaryKey, RelationKind, RelationRef, Schema, SchemaKind, Server,
-    SortOrder, Table,
+    SortOrder, Table, UserType,
 };
 pub use statement::{Statement, StatementKind, UpdatedRow};
 pub use value::{SortKey, Value};

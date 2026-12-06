@@ -4,7 +4,9 @@
 
 use super::literal;
 use crate::engine::Engine;
-use crate::model::{Column, ColumnKind, KeyRole, PrimaryKey, RelationKind, Schema, Table};
+use crate::model::{
+    Column, ColumnKind, KeyRole, PrimaryKey, RelationKind, Schema, Table, UserType,
+};
 
 /// Bare when CQL would read it back unchanged: lower case, a letter first,
 /// not a keyword.
@@ -40,7 +42,8 @@ pub(super) fn statements(schema: &Schema, table: &Table) -> Vec<String> {
     lines
 }
 
-/// Views after the tables they select from.
+/// Types before the tables that use them, views after the tables they select
+/// from.
 pub(super) fn schema_statements(schema: &Schema) -> Vec<String> {
     let tables = schema
         .tables
@@ -52,8 +55,68 @@ pub(super) fn schema_statements(schema: &Schema) -> Vec<String> {
         .filter(|table| table.kind == RelationKind::MaterializedView);
 
     let mut blocks = vec![vec![keyspace(schema)]];
+    blocks.extend(
+        in_dependency_order(schema)
+            .into_iter()
+            .map(|user_type| create_type(&schema.name, user_type)),
+    );
     blocks.extend(tables.chain(views).map(|table| statements(schema, table)));
     super::joined(blocks)
+}
+
+/// Each after the types its fields name. Cassandra refuses a cycle, so every
+/// pass places at least one.
+fn in_dependency_order(schema: &Schema) -> Vec<&UserType> {
+    let mut placed: Vec<&UserType> = Vec::new();
+    let mut waiting: Vec<&UserType> = schema.types.values().collect();
+    while !waiting.is_empty() {
+        let (ready, blocked): (Vec<&UserType>, Vec<&UserType>) =
+            waiting.into_iter().partition(|user_type| {
+                named_types(user_type).all(|name| {
+                    name == user_type.name
+                        || !schema.types.contains_key(name)
+                        || placed.iter().any(|done| done.name == name)
+                })
+            });
+        if ready.is_empty() {
+            placed.extend(blocked);
+            break;
+        }
+        placed.extend(ready);
+        waiting = blocked;
+    }
+    placed
+}
+
+/// The words of every field's type: `frozen<address>` names `frozen` and
+/// `address`.
+fn named_types(user_type: &UserType) -> impl Iterator<Item = &str> {
+    user_type.fields.iter().flat_map(|(_, data_type)| {
+        data_type
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .filter(|word| !word.is_empty())
+    })
+}
+
+fn create_type(keyspace: &str, user_type: &UserType) -> Vec<String> {
+    let last = user_type.fields.len().saturating_sub(1);
+    std::iter::once(format!(
+        "CREATE TYPE {}.{} (",
+        ident(keyspace),
+        ident(&user_type.name)
+    ))
+    .chain(
+        user_type
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(at, (name, data_type))| {
+                let comma = if at == last { "" } else { "," };
+                format!("    {} {data_type}{comma}", ident(name))
+            }),
+    )
+    .chain(std::iter::once(");".to_owned()))
+    .collect()
 }
 
 /// The adapter spreads `replication` into `replication.<key>` options, the
@@ -339,6 +402,52 @@ mod tests {
                     .iter()
                     .position(|line| line.starts_with("CREATE TABLE")),
             "the view sorts first by name but is created after its base"
+        );
+    }
+
+    #[test]
+    fn a_type_is_created_after_the_types_it_embeds_and_before_the_tables() {
+        let mut schema = Schema::new(Engine::Cassandra, "zoo");
+        for (name, fields) in [
+            (
+                "contact",
+                vec![("home", "frozen<address>"), ("at", "frozen<geo_point>")],
+            ),
+            ("address", vec![("street", "text"), ("Zip", "int")]),
+            ("geo_point", vec![("lat", "double")]),
+        ] {
+            schema.types.insert(
+                name.to_owned(),
+                UserType {
+                    name: name.to_owned(),
+                    fields: fields
+                        .into_iter()
+                        .map(|(field, data_type)| (field.to_owned(), data_type.to_owned()))
+                        .collect(),
+                },
+            );
+        }
+        schema.tables.insert("readings".to_owned(), readings());
+
+        let lines = schema_statements(&schema);
+        let at = |line: &str| {
+            lines
+                .iter()
+                .position(|held| held == line)
+                .unwrap_or_else(|| panic!("{line:?} in {lines:#?}"))
+        };
+
+        assert!(at("CREATE TYPE zoo.address (") < at("CREATE TYPE zoo.contact ("));
+        assert!(at("CREATE TYPE zoo.geo_point (") < at("CREATE TYPE zoo.contact ("));
+        assert!(at("CREATE TYPE zoo.contact (") < at("CREATE TABLE zoo.readings ("));
+        assert_eq!(
+            lines[at("CREATE TYPE zoo.address (")..][..4],
+            [
+                "CREATE TYPE zoo.address (",
+                "    street text,",
+                "    \"Zip\" int",
+                ");",
+            ]
         );
     }
 

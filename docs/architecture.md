@@ -184,7 +184,9 @@ first failure. The analyzed plan then reveals itself as a new one does.
 tree cursor in Results as text, built from the catalog (`create/`), so `r`
 rebuilds it without a query. A schema's script creates its tables, then its
 views, then Postgres's foreign keys as `ALTER TABLE`s, so it runs in order;
-a keyspace's opens with `CREATE KEYSPACE` from its replication options. The
+a keyspace's opens with `CREATE KEYSPACE` from its replication options,
+then its user-defined types, each after the types it embeds, and creates
+materialized views after their base tables. The
 text has a point cursor over the grid's line cursor: `h`/`l`, `w`/`b`,
 `0`/`$` move it, `v` selects characters and `V` lines, `y` copies the
 selection or the line, `Y` all of it.

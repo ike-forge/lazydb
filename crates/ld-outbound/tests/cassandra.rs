@@ -206,6 +206,50 @@ async fn every_seeded_table_rebuilds_into_ddl_cassandra_accepts() {
     }
 }
 
+/// Into `script_<keyspace>`, so the seeded ones stay untouched. A view's and
+/// an index's text name their keyspace, hence the rewrite.
+#[tokio::test]
+async fn every_seeded_keyspace_rebuilds_into_a_script_cassandra_runs() {
+    let catalog = catalog().await;
+    let (engines, conn) = connected(Posture::Writable).await;
+
+    for name in ["shop", "typezoo", "edge_cases"] {
+        let scratch = format!("script_{name}");
+        let drop = format!("DROP KEYSPACE IF EXISTS {scratch}");
+        engines
+            .execute(conn, &Statement::typed(Engine::Cassandra, &drop))
+            .await
+            .expect("the scratch keyspace is dropped");
+        let schema = ld_domain::model::Schema {
+            name: scratch.clone(),
+            ..catalog.schemas[name].clone()
+        };
+        let script = ld_domain::create::schema_statements(Engine::Cassandra, &schema)
+            .join("\n")
+            .replace(&format!(" {name}."), &format!(" {scratch}."));
+
+        for span in ld_domain::sql::statements(Engine::Cassandra, &script) {
+            let cql = span.of(&script);
+            if cql.trim().is_empty() {
+                continue;
+            }
+            let ran = engines
+                .execute(conn, &Statement::typed(Engine::Cassandra, &cql))
+                .await;
+            assert!(ran.is_ok(), "{name}: {cql}\n{ran:?}");
+        }
+
+        let rebuilt = engines.describe(conn).await.expect("describes");
+        let (before, after) = (&catalog.schemas[name], &rebuilt.schemas[&scratch]);
+        assert_eq!(
+            after.tables.keys().collect::<Vec<_>>(),
+            before.tables.keys().collect::<Vec<_>>(),
+            "{name}"
+        );
+        assert_eq!(after.types, before.types, "{name}");
+    }
+}
+
 #[tokio::test]
 async fn collections_keep_their_shape_and_scalars_read_as_cqlsh_prints_them() {
     let page = read("SELECT * FROM typezoo.collection_types").await;
