@@ -74,12 +74,25 @@ impl Candidate {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trigger {
+    /// The text changed. With no word begun, only the names the position takes
+    /// are offered, and only after a space, `,` or `(`: `SELECT id, ` wants a
+    /// column, while a keyword list there would be noise.
+    Typed,
+    /// `ctrl-space`, which offers against no word at all.
+    Asked,
+}
+
 /// Never empty and never just what is typed: only [`suggest`] builds one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Completion {
     candidates: Vec<Candidate>,
     selected: usize,
     replaced: usize,
+    /// False for a popup nobody asked for over no word: `⏎` there still splits
+    /// the line, or `WHERE a = 1 AND ⏎` would type a column.
+    claims_enter: bool,
     /// Measured against the text the offers were made against, so a `FROM` is
     /// written before the word is rewritten.
     statement_end: usize,
@@ -94,6 +107,11 @@ impl Completion {
     #[must_use]
     pub const fn selected(&self) -> usize {
         self.selected
+    }
+
+    #[must_use]
+    pub const fn claims_enter(&self) -> bool {
+        self.claims_enter
     }
 
     /// Wraps: the list is short.
@@ -143,40 +161,44 @@ pub fn suggest(
     editor: &Editor,
     schema: Option<&Catalog>,
     namespace: Option<&str>,
+    trigger: Trigger,
 ) -> Option<Completion> {
     let word = word_before(editor);
     let (qualifier, prefix) = split(&word);
+    let unprompted = trigger == Trigger::Typed && prefix.is_empty();
 
-    if prefix.is_empty() {
+    if unprompted && qualifier.is_none() && !after_separator(editor) {
         return None;
     }
 
     let text = editor.text();
     let scanned = pieces(engine, &text);
     let offset = editor.offset();
-    let context = context_at(engine, &scanned, offset);
+    let word_start = offset - word.chars().count();
+    let opens = opens_a_name(&scanned, word_start);
+    let mut context = context_at(engine, &scanned, offset);
+    if context.expects == Expect::Table && !opens {
+        context.expects = Expect::Alias;
+    }
 
-    let candidates = match (qualifier, context.expects) {
-        (Some(qualifier), Expect::Column) => {
-            columns_of(schema, &qualified(&context, qualifier), prefix)
-        }
-        // `WHERE id = shop.` is a value, not a table.
-        (Some(qualifier), Expect::Keyword | Expect::Table) => tables_of(schema, qualifier, prefix),
-        (Some(_), _) => Vec::new(),
-        (None, Expect::Column) => columns(engine, schema, &context, namespace, prefix),
-        (None, Expect::Table) => names_first(engine, schema, namespace, prefix),
-        (None, Expect::Schema) => schemas(schema, prefix),
-        (None, Expect::Type) => types(engine, prefix),
-        (None, Expect::Property) => properties(engine, prefix),
-        // Keywords only: `LIMIT` and `ALLOW` follow a value, and `GRANT SEL`
-        // types a permission.
-        (None, Expect::Alias | Expect::Value | Expect::Nothing) => {
-            keywords(engine, prefix).take(MOST).collect()
-        }
-        (None, Expect::Keyword) => {
-            let start = at_statement_start(&scanned, offset - word.chars().count());
-            unqualified(engine, schema, namespace, prefix, start)
-        }
+    let names = if word.is_empty() && opens {
+        names_at(schema, &context, namespace)
+    } else {
+        Vec::new()
+    };
+
+    let candidates = if !names.is_empty() || (word.is_empty() && unprompted) {
+        names
+    } else {
+        grammar(
+            engine,
+            schema,
+            namespace,
+            &context,
+            &scanned,
+            (qualifier, prefix),
+            word_start,
+        )
     };
 
     // No popup offering only the word just typed, compared case-insensitively.
@@ -192,8 +214,63 @@ pub fn suggest(
         candidates,
         selected: 0,
         replaced: prefix.chars().count(),
+        claims_enter: !unprompted,
         statement_end: statement_end(&scanned, offset),
     })
+}
+
+/// What a bare position names, without the grammar: one table's columns, or
+/// the tables and namespaces a table position takes. Several tables in scope
+/// offer nothing yet, since [`every_column`] reaches past them.
+fn names_at(
+    schema: Option<&Catalog>,
+    context: &Context,
+    namespace: Option<&str>,
+) -> Vec<Candidate> {
+    match (context.expects, context.tables.as_slice()) {
+        (Expect::Column, [table]) => columns_of(schema, &resolved(table, namespace), ""),
+        (Expect::Table, _) => namespace
+            .into_iter()
+            .flat_map(|namespace| tables_of(schema, namespace, ""))
+            .chain(schemas(schema, ""))
+            .take(MOST)
+            .collect(),
+        (Expect::Schema, _) => schemas(schema, ""),
+        _ => Vec::new(),
+    }
+}
+
+fn grammar(
+    engine: Engine,
+    schema: Option<&Catalog>,
+    namespace: Option<&str>,
+    context: &Context,
+    scanned: &[Piece],
+    (qualifier, prefix): (Option<&str>, &str),
+    word_start: usize,
+) -> Vec<Candidate> {
+    match (qualifier, context.expects) {
+        (Some(qualifier), Expect::Column) => {
+            columns_of(schema, &qualified(context, qualifier), prefix)
+        }
+        // `WHERE id = shop.` is a value, not a table.
+        (Some(qualifier), Expect::Keyword | Expect::Table) => tables_of(schema, qualifier, prefix),
+        (Some(_), _) => Vec::new(),
+        (None, Expect::Column) => columns(engine, schema, context, namespace, prefix),
+        (None, Expect::Table) => names_first(engine, schema, namespace, prefix),
+        (None, Expect::Schema) => schemas(schema, prefix),
+        (None, Expect::Type) => types(engine, prefix),
+        (None, Expect::Property) => properties(engine, prefix),
+        // Keywords only: `LIMIT` and `ALLOW` follow a value, and `GRANT SEL`
+        // types a permission.
+        (None, Expect::Alias | Expect::Value | Expect::Nothing) => {
+            keywords(engine, prefix).take(MOST).collect()
+        }
+        (None, Expect::Keyword) => {
+            let start = at_statement_start(scanned, word_start);
+            unqualified(engine, schema, namespace, prefix, start)
+        }
+    }
 }
 
 /// Grammar first: short prefixes mostly reach for keywords, and keywords do not
@@ -521,6 +598,41 @@ fn at_statement_start(scanned: &[Piece], word_start: usize) -> bool {
     fresh
 }
 
+/// The resolver keeps expecting a table past `FROM shop.orders `, where the
+/// next word is an alias or a clause, so the slot is read off the piece before
+/// it.
+fn opens_a_name(scanned: &[Piece], word_start: usize) -> bool {
+    let mut at = 0;
+    let mut opens = false;
+
+    for piece in scanned {
+        if at >= word_start {
+            break;
+        }
+
+        match piece.kind {
+            Kind::Whitespace | Kind::Comment => {}
+            Kind::Keyword => opens = true,
+            Kind::Punctuation => opens = piece.text.ends_with([',', '(']),
+            Kind::Identifier | Kind::Literal => opens = false,
+        }
+
+        at += piece.text.chars().count();
+    }
+
+    opens
+}
+
+fn after_separator(editor: &Editor) -> bool {
+    let cursor = editor.cursor();
+
+    cursor
+        .column
+        .checked_sub(1)
+        .and_then(|before| editor.lines().get(cursor.line)?.chars().nth(before))
+        .is_some_and(|character| matches!(character, ' ' | ',' | '('))
+}
+
 fn is_name(character: char) -> bool {
     character.is_alphanumeric() || character == '_' || character == '.'
 }
@@ -606,22 +718,34 @@ mod tests {
     }
 
     fn offers(text: &str, namespace: Option<&str>) -> Vec<String> {
-        suggest(Engine::Postgres, &typed(text), Some(&schema()), namespace)
-            .map(|completion| {
-                completion
-                    .candidates()
-                    .iter()
-                    .map(|candidate| candidate.text.clone())
-                    .collect()
-            })
-            .unwrap_or_default()
+        suggest(
+            Engine::Postgres,
+            &typed(text),
+            Some(&schema()),
+            namespace,
+            Trigger::Typed,
+        )
+        .map(|completion| {
+            completion
+                .candidates()
+                .iter()
+                .map(|candidate| candidate.text.clone())
+                .collect()
+        })
+        .unwrap_or_default()
     }
 
     #[test]
     fn a_name_or_a_keyword_labels_itself() {
         let schema = schema();
-        let completion =
-            suggest(Engine::Postgres, &typed("ord"), Some(&schema), Some("shop")).expect("offers");
+        let completion = suggest(
+            Engine::Postgres,
+            &typed("ord"),
+            Some(&schema),
+            Some("shop"),
+            Trigger::Typed,
+        )
+        .expect("offers");
 
         for candidate in completion.candidates() {
             assert_eq!(
@@ -654,8 +778,123 @@ mod tests {
 
     #[test]
     fn nothing_is_offered_against_no_word_at_all() {
-        assert!(suggest(Engine::Postgres, &typed("SELECT "), Some(&schema()), None).is_none());
-        assert!(suggest(Engine::Postgres, &typed(""), Some(&schema()), None).is_none());
+        assert!(
+            suggest(
+                Engine::Postgres,
+                &typed("SELECT "),
+                Some(&schema()),
+                None,
+                Trigger::Typed
+            )
+            .is_none()
+        );
+        assert!(
+            suggest(
+                Engine::Postgres,
+                &typed(""),
+                Some(&schema()),
+                None,
+                Trigger::Typed
+            )
+            .is_none()
+        );
+    }
+
+    /// The cursor sits `tail` characters from the end of `text`.
+    fn offers_at(text: &str, tail: &str, trigger: Trigger) -> Option<Completion> {
+        let mut editor = typed(&format!("{text}{tail}"));
+        for _ in 0..tail.chars().count() {
+            editor.left();
+        }
+
+        suggest(
+            Engine::Postgres,
+            &editor,
+            Some(&schema()),
+            Some("shop"),
+            trigger,
+        )
+    }
+
+    fn texts(completion: Option<Completion>) -> Vec<String> {
+        completion
+            .map(|completion| {
+                completion
+                    .candidates()
+                    .iter()
+                    .map(|candidate| candidate.text.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_separator_in_a_select_list_offers_the_tables_columns_unasked() {
+        let completion = offers_at("SELECT id, ", " FROM shop.orders", Trigger::Typed);
+
+        assert!(
+            !completion.as_ref().expect("offers").claims_enter(),
+            "nobody asked, so ⏎ still splits the line"
+        );
+        assert_eq!(texts(completion), ["id", "line", "region", "total"]);
+    }
+
+    #[test]
+    fn a_table_position_offers_its_tables_unasked() {
+        let offered = texts(offers_at("SELECT * FROM ", "", Trigger::Typed));
+
+        assert!(offered.contains(&"orders".to_owned()));
+        assert!(
+            offered.contains(&"secrets".to_owned()),
+            "and the namespaces"
+        );
+        assert!(!offered.contains(&"WHERE".to_owned()), "but no keyword");
+    }
+
+    #[test]
+    fn a_qualifier_and_its_dot_offer_what_is_inside_unasked() {
+        assert_eq!(
+            texts(offers_at("SELECT * FROM shop.", "", Trigger::Typed)),
+            ["customers", "order_items", "orders"]
+        );
+    }
+
+    #[test]
+    fn nothing_is_offered_unasked_where_no_name_is_known() {
+        assert!(
+            offers_at("SELECT ", "", Trigger::Typed).is_none(),
+            "no table yet"
+        );
+        assert!(
+            offers_at("SELECT * FROM shop.orders WHERE id = ", "", Trigger::Typed).is_none(),
+            "a value"
+        );
+        assert!(
+            offers_at("SELECT id,\n", " FROM shop.orders", Trigger::Typed).is_none(),
+            "a fresh line is where ⏎ landed, not where a name was asked for"
+        );
+    }
+
+    #[test]
+    fn asking_offers_against_no_word_and_claims_enter() {
+        let completion = offers_at("SELECT ", " FROM shop.orders", Trigger::Asked);
+
+        assert!(completion.as_ref().expect("offers").claims_enter());
+        assert_eq!(texts(completion), ["id", "line", "region", "total"]);
+    }
+
+    #[test]
+    fn asking_where_no_name_is_known_falls_back_to_the_grammar() {
+        let completion =
+            offers_at("SELECT * FROM shop.orders ", "", Trigger::Asked).expect("offers");
+
+        assert_eq!(
+            completion
+                .candidates()
+                .first()
+                .map(|candidate| candidate.kind),
+            Some(CandidateKind::Keyword)
+        );
     }
 
     #[test]
@@ -665,7 +904,8 @@ mod tests {
                 Engine::Postgres,
                 &typed("SELECT * FROM secrets.keys"),
                 Some(&schema()),
-                None
+                None,
+                Trigger::Typed
             )
             .is_none()
         );
@@ -699,8 +939,14 @@ mod tests {
     #[test]
     fn accepting_writes_the_candidate_over_the_word_it_was_offered_against() {
         let mut editor = typed("SELECT * FROM shop.order");
-        let completion =
-            suggest(Engine::Postgres, &editor, Some(&schema()), None).expect("two tables match");
+        let completion = suggest(
+            Engine::Postgres,
+            &editor,
+            Some(&schema()),
+            None,
+            Trigger::Typed,
+        )
+        .expect("two tables match");
 
         completion.accept(&mut editor);
 
@@ -715,7 +961,8 @@ mod tests {
     #[test]
     fn accepting_a_keyword_writes_it_in_the_case_cql_is_read_in() {
         let mut editor = typed("se");
-        let completion = suggest(Engine::Postgres, &editor, None, None).expect("SELECT matches");
+        let completion =
+            suggest(Engine::Postgres, &editor, None, None, Trigger::Typed).expect("SELECT matches");
 
         completion.accept(&mut editor);
 
@@ -725,8 +972,14 @@ mod tests {
     #[test]
     fn accepting_a_keyword_writes_the_space_the_word_after_it_needs() {
         let mut editor = typed("SELECT * fr");
-        let completion = suggest(Engine::Postgres, &editor, Some(&schema()), Some("shop"))
-            .expect("FROM matches");
+        let completion = suggest(
+            Engine::Postgres,
+            &editor,
+            Some(&schema()),
+            Some("shop"),
+            Trigger::Typed,
+        )
+        .expect("FROM matches");
 
         completion.accept(&mut editor);
 
@@ -744,7 +997,8 @@ mod tests {
         editor.line_start();
         editor.right();
         editor.right();
-        let completion = suggest(Engine::Postgres, &editor, None, None).expect("SELECT matches");
+        let completion =
+            suggest(Engine::Postgres, &editor, None, None, Trigger::Typed).expect("SELECT matches");
 
         completion.accept(&mut editor);
 
@@ -754,8 +1008,14 @@ mod tests {
     #[test]
     fn accepting_a_type_writes_no_space() {
         let mut editor = typed("CREATE TABLE shop.t (id uui");
-        let completion = suggest(Engine::Postgres, &editor, Some(&schema()), Some("shop"))
-            .expect("uuid matches");
+        let completion = suggest(
+            Engine::Postgres,
+            &editor,
+            Some(&schema()),
+            Some("shop"),
+            Trigger::Typed,
+        )
+        .expect("uuid matches");
 
         completion.accept(&mut editor);
 
@@ -772,7 +1032,8 @@ mod tests {
         editor.line_start();
         editor.right();
         editor.right();
-        let completion = suggest(Engine::Postgres, &editor, None, None).expect("SELECT matches");
+        let completion =
+            suggest(Engine::Postgres, &editor, None, None, Trigger::Typed).expect("SELECT matches");
 
         completion.accept(&mut editor);
 
@@ -781,8 +1042,8 @@ mod tests {
 
     #[test]
     fn the_selection_is_a_ring() {
-        let mut completion =
-            suggest(Engine::Postgres, &typed("se"), None, None).expect("some keyword matches");
+        let mut completion = suggest(Engine::Postgres, &typed("se"), None, None, Trigger::Typed)
+            .expect("some keyword matches");
         let last = completion.candidates().len() - 1;
 
         completion.previous();
@@ -813,8 +1074,14 @@ mod tests {
         for _ in 0.." FROM shop.orders".len() {
             editor.left();
         }
-        let completion =
-            suggest(Engine::Postgres, &editor, Some(&schema), Some("shop")).expect("offers");
+        let completion = suggest(
+            Engine::Postgres,
+            &editor,
+            Some(&schema),
+            Some("shop"),
+            Trigger::Typed,
+        )
+        .expect("offers");
 
         assert_eq!(
             completion.candidates().first().map(|c| c.text.as_str()),
@@ -940,8 +1207,14 @@ mod tests {
     fn a_select_list_with_no_table_offers_every_column_qualified() {
         let schema = schema();
         let mut editor = typed("SELECT i");
-        let mut completion =
-            suggest(Engine::Postgres, &editor, Some(&schema), Some("shop")).expect("offers");
+        let mut completion = suggest(
+            Engine::Postgres,
+            &editor,
+            Some(&schema),
+            Some("shop"),
+            Trigger::Typed,
+        )
+        .expect("offers");
         let at = completion
             .candidates()
             .iter()
@@ -968,8 +1241,14 @@ mod tests {
         for _ in 0..suffix.len() {
             editor.left();
         }
-        let completion =
-            suggest(Engine::Postgres, &editor, Some(&schema), Some("shop")).expect("offers");
+        let completion = suggest(
+            Engine::Postgres,
+            &editor,
+            Some(&schema),
+            Some("shop"),
+            Trigger::Typed,
+        )
+        .expect("offers");
 
         let column = completion
             .candidates()
@@ -991,6 +1270,7 @@ mod tests {
             &typed("SELECT i"),
             Some(&schema),
             Some("shop"),
+            Trigger::Typed,
         )
         .expect("offers");
 
@@ -1038,8 +1318,14 @@ mod tests {
     fn accepting_a_column_with_no_table_in_scope_writes_the_clause_that_puts_it_in_scope() {
         let schema = schema();
         let mut editor = typed("SELECT to");
-        let mut completion =
-            suggest(Engine::Postgres, &editor, Some(&schema), Some("shop")).expect("offers");
+        let mut completion = suggest(
+            Engine::Postgres,
+            &editor,
+            Some(&schema),
+            Some("shop"),
+            Trigger::Typed,
+        )
+        .expect("offers");
         let at = completion
             .candidates()
             .iter()
@@ -1067,8 +1353,14 @@ mod tests {
         for _ in 0..tail.chars().count() {
             editor.left();
         }
-        let mut completion =
-            suggest(Engine::Postgres, &editor, Some(&schema), Some("shop")).expect("offers");
+        let mut completion = suggest(
+            Engine::Postgres,
+            &editor,
+            Some(&schema),
+            Some("shop"),
+            Trigger::Typed,
+        )
+        .expect("offers");
         let at = completion
             .candidates()
             .iter()
@@ -1091,8 +1383,14 @@ mod tests {
         for _ in 0..tail.chars().count() {
             editor.left();
         }
-        let mut completion =
-            suggest(Engine::Postgres, &editor, Some(&schema), Some("shop")).expect("offers");
+        let mut completion = suggest(
+            Engine::Postgres,
+            &editor,
+            Some(&schema),
+            Some("shop"),
+            Trigger::Typed,
+        )
+        .expect("offers");
         let at = completion
             .candidates()
             .iter()
@@ -1119,8 +1417,14 @@ mod tests {
         for _ in 0..suffix.chars().count() {
             editor.left();
         }
-        let mut completion =
-            suggest(Engine::Postgres, &editor, Some(&schema), Some("shop")).expect("offers");
+        let mut completion = suggest(
+            Engine::Postgres,
+            &editor,
+            Some(&schema),
+            Some("shop"),
+            Trigger::Typed,
+        )
+        .expect("offers");
         let at = completion
             .candidates()
             .iter()
@@ -1136,15 +1440,21 @@ mod tests {
     }
 
     fn labels(text: &str, namespace: Option<&str>) -> Vec<String> {
-        suggest(Engine::Postgres, &typed(text), Some(&schema()), namespace)
-            .map(|completion| {
-                completion
-                    .candidates()
-                    .iter()
-                    .map(|candidate| candidate.label.clone())
-                    .collect()
-            })
-            .unwrap_or_default()
+        suggest(
+            Engine::Postgres,
+            &typed(text),
+            Some(&schema()),
+            namespace,
+            Trigger::Typed,
+        )
+        .map(|completion| {
+            completion
+                .candidates()
+                .iter()
+                .map(|candidate| candidate.label.clone())
+                .collect()
+        })
+        .unwrap_or_default()
     }
 
     #[test]
@@ -1189,7 +1499,8 @@ mod tests {
     #[test]
     fn accepting_a_shape_types_it_whole_and_lands_on_its_first_hole() {
         let mut editor = typed("sel");
-        let mut completion = suggest(Engine::Postgres, &editor, None, None).expect("offers");
+        let mut completion =
+            suggest(Engine::Postgres, &editor, None, None, Trigger::Typed).expect("offers");
         let at = completion
             .candidates()
             .iter()
@@ -1212,7 +1523,8 @@ mod tests {
     #[test]
     fn a_transaction_shape_is_written_across_the_lines_it_needs() {
         let mut editor = typed("beg");
-        let mut completion = suggest(Engine::Postgres, &editor, None, None).expect("offers");
+        let mut completion =
+            suggest(Engine::Postgres, &editor, None, None, Trigger::Typed).expect("offers");
         let at = completion
             .candidates()
             .iter()
@@ -1268,6 +1580,7 @@ mod tests {
             &typed("SELECT * FROM ord"),
             Some(&schema),
             Some("shop"),
+            Trigger::Typed,
         )
         .expect("offers");
 
@@ -1286,6 +1599,7 @@ mod tests {
             &typed("GRANT sel"),
             Some(&schema),
             Some("shop"),
+            Trigger::Typed,
         )
         .expect("offers");
 
@@ -1304,7 +1618,14 @@ mod tests {
         for _ in 0..suffix.len() {
             editor.left();
         }
-        let completion = suggest(Engine::Postgres, &editor, Some(&schema), None).expect("offers");
+        let completion = suggest(
+            Engine::Postgres,
+            &editor,
+            Some(&schema),
+            None,
+            Trigger::Typed,
+        )
+        .expect("offers");
 
         assert_eq!(
             completion.candidates().first().map(|c| c.text.as_str()),

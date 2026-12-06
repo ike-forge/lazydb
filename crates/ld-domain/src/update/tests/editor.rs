@@ -204,6 +204,20 @@ fn ctrl_n_raises_a_popup_and_then_walks_it() {
 }
 
 #[test]
+fn ctrl_space_offers_against_no_word() {
+    let mut state = editing("SELECT * FROM shop.orders WHERE");
+    press(&mut state, Key::Char(' '));
+    press(&mut state, Key::Escape);
+    assert!(state.queries.completion().is_none());
+
+    press_binding(&mut state, ctrl(' '));
+    assert!(
+        state.queries.completion().is_some(),
+        "asked for, the popup opens with nothing typed"
+    );
+}
+
+#[test]
 fn the_buffer_reaches_the_renderer_painted() {
     let state = editing("SELECT id");
 

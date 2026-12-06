@@ -112,6 +112,7 @@ fn completing(text: &str) -> State {
         state.queries.buffer(),
         None,
         None,
+        ld_domain::sql::Trigger::Typed,
     );
     state.queries.offer(completion);
     state

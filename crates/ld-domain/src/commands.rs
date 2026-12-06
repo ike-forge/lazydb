@@ -400,6 +400,11 @@ const QUERIES: &[Command] = &[
         Run::In(Panel::Queries),
     ),
     Command::new(
+        &[Stroke::ctrl(Key::Char(' '))],
+        "complete here",
+        Run::Editing,
+    ),
+    Command::new(
         &[Stroke::ctrl(Key::Char('n')), Stroke::ctrl(Key::Char('p'))],
         "walk the completions",
         Run::Editing,

@@ -957,6 +957,7 @@ mod tests {
             state.queries.buffer(),
             state.schema(),
             None,
+            crate::sql::Trigger::Typed,
         );
         state.queries.offer(completion);
 

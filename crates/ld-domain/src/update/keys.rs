@@ -7,7 +7,7 @@ use crate::overlay::Overlay;
 use crate::panel::Panel;
 use crate::queries::Refresh;
 use crate::search::{Direction, Searched};
-use crate::sql;
+use crate::sql::{self, Trigger};
 use crate::state::State;
 use crate::style::Severity;
 use crate::theme::BuiltIn;
@@ -266,7 +266,7 @@ pub(super) fn edit(state: &mut State, key: Key) -> bool {
     };
 
     match refresh {
-        Refresh::Recompute => complete(state),
+        Refresh::Recompute => complete(state, Trigger::Typed),
         Refresh::Close | Refresh::Hold => {}
     }
 
@@ -274,13 +274,14 @@ pub(super) fn edit(state: &mut State, key: Key) -> bool {
 }
 
 /// Unqualified table names complete against the namespace Tables is showing.
-pub(super) fn complete(state: &mut State) {
+pub(super) fn complete(state: &mut State, trigger: Trigger) {
     let namespace = state.visible_namespace();
     let completion = sql::suggest(
         state.queries.engine(),
         state.queries.buffer(),
         state.schema(),
         namespace.as_deref(),
+        trigger,
     );
     state.queries.offer(completion);
 }
@@ -299,7 +300,7 @@ pub(super) fn walk_completion(state: &mut State, forwards: bool) {
     }
 
     if !state.queries.step(forwards) {
-        complete(state);
+        complete(state, Trigger::Asked);
     }
 }
 
@@ -530,6 +531,11 @@ pub(super) fn ctrl_key(state: &mut State, key: Key) -> Vec<Effect> {
         Key::Char('s') => open_commit(state),
         Key::Char('f') => {
             format_buffer(state);
+            Vec::new()
+        }
+        // Terminals send `ctrl-space` as NUL, which crossterm reads as this.
+        Key::Char(' ') if state.takes_text() => {
+            complete(state, Trigger::Asked);
             Vec::new()
         }
         Key::Char('n') => {
