@@ -49,6 +49,29 @@ impl TableRef {
     }
 }
 
+/// Whose DDL Results shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Defined {
+    Schema { name: String, kind: SchemaKind },
+    Relation(TableRef),
+}
+
+impl Defined {
+    #[must_use]
+    pub fn segments(&self) -> Vec<Segment> {
+        match self {
+            Self::Schema { name, kind } => vec![Segment::styled(
+                name.clone(),
+                match kind {
+                    SchemaKind::System => Token::Faint,
+                    SchemaKind::User => Token::Schema,
+                },
+            )],
+            Self::Relation(table) => table.segments(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Subject {
     Table(TableRef),

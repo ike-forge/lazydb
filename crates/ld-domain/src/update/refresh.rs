@@ -1,7 +1,7 @@
 //! `r`: Objects re-reads the catalog, Contents re-runs the read on screen.
 
 use crate::connection::ConnectionState;
-use crate::contents::{ContentsState, Subject};
+use crate::contents::{ContentsState, Defined, Subject};
 use crate::log::Trace;
 use crate::model::{ConnId, Statement};
 use crate::panel::Panel;
@@ -11,6 +11,7 @@ use crate::style::Severity;
 use super::Effect;
 use super::commit::uncommitted;
 use super::connections::read_schema;
+use super::definition::regenerate;
 use super::run::submit_into_contents;
 
 pub(super) fn refresh(state: &mut State) -> Vec<Effect> {
@@ -57,12 +58,15 @@ pub(crate) enum Rerun {
     Analyze(String),
     /// Run again only from the buffer, where it was typed.
     Write,
+    /// Built again from the catalog.
+    Definition(Defined),
     Nothing,
 }
 
 pub(crate) fn rerun_of(state: &State) -> Rerun {
     let subject = match state.contents.state() {
         ContentsState::Empty => return Rerun::Nothing,
+        ContentsState::Text { of, .. } => return Rerun::Definition(of.clone()),
         ContentsState::Loading { subject, .. }
         | ContentsState::Loaded { subject, .. }
         | ContentsState::Failed { subject, .. } => subject.clone(),
@@ -91,6 +95,10 @@ fn rerun(state: &mut State) -> Vec<Effect> {
         Rerun::Read { subject, stmt } => submit_into_contents(state, subject, stmt),
         Rerun::Analyze(sql) => {
             super::analyze::ask(state, sql);
+            Vec::new()
+        }
+        Rerun::Definition(of) => {
+            regenerate(state, of);
             Vec::new()
         }
         Rerun::Edited => {

@@ -141,12 +141,59 @@ fn names(columns: &[String]) -> String {
         .join(", ")
 }
 
+/// Where a table's foreign keys go.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum References {
+    Inline,
+    /// After every table, as `ALTER TABLE`s: a key may name a table created
+    /// later in the script.
+    Deferred,
+}
+
 pub(super) fn statements(schema: &Schema, table: &Table) -> Vec<String> {
+    relation(schema, table, References::Inline)
+}
+
+/// Tables, then views, which may select from them, then the foreign keys.
+/// Views read from other views are not ordered.
+pub(super) fn schema_statements(schema: &Schema) -> Vec<String> {
+    let tables = schema
+        .tables
+        .values()
+        .filter(|table| table.kind == RelationKind::Table);
+    let views = schema
+        .tables
+        .values()
+        .filter(|table| table.kind != RelationKind::Table);
+    let references: Vec<String> = tables
+        .clone()
+        .flat_map(|table| {
+            let name = qualified(&schema.name, &table.name);
+            table
+                .foreign_keys
+                .iter()
+                .map(move |key| format!("ALTER TABLE {name} ADD {};", foreign_key(key)))
+        })
+        .collect();
+
+    let mut blocks = vec![vec![format!("CREATE SCHEMA {};", ident(&schema.name))]];
+    blocks.extend(
+        tables
+            .chain(views)
+            .map(|table| relation(schema, table, References::Deferred)),
+    );
+    if !references.is_empty() {
+        blocks.push(references);
+    }
+    super::joined(blocks)
+}
+
+fn relation(schema: &Schema, table: &Table, references: References) -> Vec<String> {
     let name = qualified(&schema.name, &table.name);
     let mut lines = match table.kind {
         RelationKind::View => view("CREATE VIEW", &name, table),
         RelationKind::MaterializedView => view("CREATE MATERIALIZED VIEW", &name, table),
-        RelationKind::Table => shell(&name, table),
+        RelationKind::Table => shell(&name, table, references),
     };
 
     let constraint_names: Vec<&str> = table
@@ -188,7 +235,7 @@ fn view(verb: &str, name: &str, table: &Table) -> Vec<String> {
         .collect()
 }
 
-fn shell(name: &str, table: &Table) -> Vec<String> {
+fn shell(name: &str, table: &Table, references: References) -> Vec<String> {
     let verb = "CREATE TABLE";
 
     let mut items: Vec<String> = table.columns.iter().map(column).collect();
@@ -199,7 +246,9 @@ fn shell(name: &str, table: &Table) -> Vec<String> {
             names(&key.names().map(str::to_owned).collect::<Vec<_>>())
         ));
     }
-    items.extend(table.foreign_keys.iter().map(foreign_key));
+    if references == References::Inline {
+        items.extend(table.foreign_keys.iter().map(foreign_key));
+    }
     items.extend(table.constraints.iter().map(|constraint| {
         format!(
             "CONSTRAINT {} {}",
@@ -402,6 +451,50 @@ mod tests {
                 "  FROM shop.customer c;",
             ]
         );
+    }
+
+    #[test]
+    fn a_schema_creates_its_tables_then_its_views_then_the_references_between_them() {
+        let mut schema = Schema::empty("shop");
+        let totals = Table {
+            name: "totals".to_owned(),
+            kind: RelationKind::View,
+            definition: Some(" SELECT 1;".to_owned()),
+            ..Table::default()
+        };
+        let customer = Table {
+            name: "customer".to_owned(),
+            columns: vec![not_null("id", "bigint")],
+            ..Table::default()
+        };
+        for table in [order_line(), totals, customer] {
+            schema.tables.insert(table.name.clone(), table);
+        }
+
+        let lines = schema_statements(&schema);
+
+        let at = |line: &str| {
+            lines
+                .iter()
+                .position(|held| held == line)
+                .unwrap_or_else(|| panic!("{line:?} in {lines:#?}"))
+        };
+        assert_eq!(lines[0], "CREATE SCHEMA shop;");
+        assert!(at("CREATE TABLE shop.customer (") < at("CREATE TABLE shop.order_line ("));
+        assert!(at("CREATE TABLE shop.order_line (") < at("CREATE VIEW shop.totals AS"));
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some(
+                "ALTER TABLE shop.order_line ADD CONSTRAINT order_line_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES shop.customer (id) ON DELETE CASCADE;"
+            )
+        );
+        assert!(
+            !lines.iter().any(|line| line
+                .trim_start()
+                .starts_with("CONSTRAINT order_line_customer_id_fkey")),
+            "the key is not also inline"
+        );
+        assert_eq!(lines[1], "", "statements are a blank line apart");
     }
 
     #[test]

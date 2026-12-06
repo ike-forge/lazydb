@@ -4,6 +4,7 @@ use crate::model::Key;
 use crate::overlay::Overlay;
 use crate::search::{Direction, Origin, Prompt, Searched};
 use crate::state::State;
+use crate::text::Point;
 
 use super::{Effect, escape};
 
@@ -17,9 +18,15 @@ fn origin_of(state: &State, target: Searched) -> Origin {
             row: state.ddl.cursor.index(),
             column: 0,
         },
-        Searched::Contents => Origin {
-            row: state.contents.cursor.index(),
-            column: state.contents.column.index(),
+        Searched::Contents => match state.contents.point() {
+            Some(at) => Origin {
+                row: at.line,
+                column: at.column,
+            },
+            None => Origin {
+                row: state.contents.cursor.index(),
+                column: state.contents.column.index(),
+            },
         },
         Searched::Queries => Origin {
             row: state.log.cursor.index(),
@@ -35,17 +42,24 @@ pub(super) fn restore_origin(state: &mut State, target: Searched, origin: Origin
             let len = crate::view::ddl_rows(state);
             state.ddl.cursor.go_to(origin.row, len);
         }
-        Searched::Contents => {
-            let rows = state.contents.row_count();
-            let columns = state.contents.column_count();
-            state.contents.cursor.go_to(origin.row, rows);
-            state.contents.column.go_to(origin.column, columns);
-        }
+        Searched::Contents => land(state, origin.row, origin.column),
         Searched::Queries => {
             let len = state.log.len();
             state.log.cursor.go_to(origin.row, len);
         }
     }
+}
+
+/// A text's column is a character, a grid's a column.
+fn land(state: &mut State, row: usize, column: usize) {
+    if state.contents.text().is_some() {
+        state.contents.go_to_point(Point::new(row, column));
+        return;
+    }
+    let rows = state.contents.row_count();
+    let columns = state.contents.column_count();
+    state.contents.cursor.go_to(row, rows);
+    state.contents.column.go_to(column, columns);
 }
 
 /// Falls back to `from` when nothing matches: a no-op for `n`/`N`, and the
@@ -73,12 +87,7 @@ fn jump_to_match(state: &mut State, target: Searched, from: Origin, direction: D
                 .contents
                 .next_match((from.row, from.column), direction);
             match hit {
-                Some((row, column)) => {
-                    let rows = state.contents.row_count();
-                    let columns = state.contents.column_count();
-                    state.contents.cursor.go_to(row, rows);
-                    state.contents.column.go_to(column, columns);
-                }
+                Some((row, column)) => land(state, row, column),
                 None => restore_origin(state, target, from),
             }
         }

@@ -201,6 +201,7 @@ pub(crate) fn render(
                 selection: Span::default(),
             })
         }
+        PanelBody::Text { .. } => crate::text::render(frame, area, body, focused, theme),
         PanelBody::Grid { .. } => {
             let (extent, horizontal, bands, marks) = grid(frame, chrome, &grid_view(body)?, theme);
 

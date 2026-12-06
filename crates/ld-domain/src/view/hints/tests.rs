@@ -752,6 +752,20 @@ fn the_delete_hint_is_inert_over_a_grid_holding_no_addressable_row() {
 }
 
 #[test]
+fn the_ddl_hint_is_live_only_over_a_schema_or_table() {
+    let loading = SchemaState::Loading;
+    let loaded = SchemaState::Loaded(schema_of(&[("shop", &["orders"])]));
+
+    let mut state = connected(Posture::ReadOnly, loading);
+    state.focus_on(Panel::Objects);
+    assert_eq!(hint(&state, "ddl"), Liveness::Inert);
+
+    let mut state = connected(Posture::ReadOnly, loaded);
+    state.focus_on(Panel::Objects);
+    assert_eq!(hint(&state, "ddl"), Liveness::Live);
+}
+
+#[test]
 fn nothing_but_a_hint_that_would_do_nothing_is_ever_inert() {
     for panel in Panel::ALL {
         let mut state = fits();
@@ -768,6 +782,7 @@ fn nothing_but_a_hint_that_would_do_nothing_is_ever_inert() {
                     || hint.action == "drop"
                     || hint.action == "health"
                     || hint.action == "delete"
+                    || hint.action == "ddl"
                     || hint.action == "refresh",
                 "{panel:?}'s '{} {}' is inert and nothing says why",
                 hint.keys,

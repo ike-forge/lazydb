@@ -40,6 +40,48 @@ pub(super) fn statements(schema: &Schema, table: &Table) -> Vec<String> {
     lines
 }
 
+/// Views after the tables they select from.
+pub(super) fn schema_statements(schema: &Schema) -> Vec<String> {
+    let tables = schema
+        .tables
+        .values()
+        .filter(|table| table.kind != RelationKind::MaterializedView);
+    let views = schema
+        .tables
+        .values()
+        .filter(|table| table.kind == RelationKind::MaterializedView);
+
+    let mut blocks = vec![vec![keyspace(schema)]];
+    blocks.extend(tables.chain(views).map(|table| statements(schema, table)));
+    super::joined(blocks)
+}
+
+/// The adapter spreads `replication` into `replication.<key>` options, the
+/// class by its short name, which CQL accepts back.
+fn keyspace(schema: &Schema) -> String {
+    let mut replication: Vec<(&str, &str)> = schema
+        .options
+        .in_display_order()
+        .filter_map(|(name, value)| Some((name.strip_prefix("replication.")?, value)))
+        .collect();
+    replication.sort_by_key(|(key, _)| *key != "class");
+    let map = replication
+        .iter()
+        .map(|(key, value)| format!("{}: {}", literal(key), literal(value)))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    let durable = schema
+        .options
+        .get("durable_writes")
+        .map(|durable| format!(" AND durable_writes = {durable}"))
+        .unwrap_or_default();
+    format!(
+        "CREATE KEYSPACE {} WITH replication = {{{map}}}{durable};",
+        ident(&schema.name)
+    )
+}
+
 fn shell(name: &str, table: &Table) -> Vec<String> {
     let mut items: Vec<String> = table.columns.iter().map(column).collect();
     if let Some(key) = &table.primary_key {
@@ -249,6 +291,54 @@ mod tests {
                 "    PRIMARY KEY ((device_id), reading_at)",
                 "    WITH CLUSTERING ORDER BY (reading_at DESC);",
             ]
+        );
+    }
+
+    #[test]
+    fn a_keyspace_creates_itself_then_its_tables_then_its_views() {
+        let mut schema = Schema::new(Engine::Cassandra, "iot");
+        schema.options = crate::model::Options::new(
+            [
+                ("durable_writes", "true"),
+                ("replication.replication_factor", "1"),
+                ("replication.class", "SimpleStrategy"),
+            ]
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .collect(),
+        );
+        let view = Table {
+            name: "a_view".to_owned(),
+            kind: RelationKind::MaterializedView,
+            definition: Some("SELECT * FROM iot.readings".to_owned()),
+            ..readings()
+        };
+        for table in [readings(), view] {
+            schema.tables.insert(table.name.clone(), table);
+        }
+
+        let lines = schema_statements(&schema);
+
+        assert_eq!(
+            lines[..3],
+            [
+                "CREATE KEYSPACE iot WITH replication = {'class': 'SimpleStrategy', 'replication_factor': '1'} AND durable_writes = true;",
+                "",
+                "CREATE TABLE iot.readings (",
+            ]
+        );
+        assert!(
+            lines.contains(&"CREATE MATERIALIZED VIEW iot.a_view AS".to_owned()),
+            "{lines:#?}"
+        );
+        assert!(
+            lines
+                .iter()
+                .position(|line| line.starts_with("CREATE MATERIALIZED"))
+                > lines
+                    .iter()
+                    .position(|line| line.starts_with("CREATE TABLE")),
+            "the view sorts first by name but is created after its base"
         );
     }
 

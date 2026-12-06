@@ -192,15 +192,18 @@ pub(super) const FORMAT: Binding = Binding::new(&[ctrl('f')], "format");
 
 // Motion is in no panel's bar: users already reach for it, and the palette
 // lists it.
-const TABLES_HINTS: &[Binding] = &[OPEN, REFRESH, SEARCH, DROP, SELECT];
+const TABLES_HINTS: &[Binding] = &[OPEN, REFRESH, SHOW_DDL, SEARCH, DROP, SELECT];
+
+/// Greyed off a schema or table.
+pub(super) const SHOW_DDL: Binding = Binding::new(&[key('D')], "ddl");
 
 /// The tabs are taught here: a panel's number focuses it, never a tab.
 const TABS: Binding = Binding::new(&[key('['), key(']')], "tab");
 
-const DDL_HINTS: &[Binding] = &[TABS, SEARCH, SELECT];
+const DDL_HINTS: &[Binding] = &[TABS, SHOW_DDL, SEARCH, SELECT];
 
 /// A namespace's DDL draws one tab, so `[`/`]` would be inert.
-const DDL_ONE_TAB_HINTS: &[Binding] = &[SEARCH, SELECT];
+const DDL_ONE_TAB_HINTS: &[Binding] = &[SHOW_DDL, SEARCH, SELECT];
 
 const CONTENTS_HINTS: &[Binding] = &[
     INSPECT_ROW,
@@ -214,6 +217,16 @@ const CONTENTS_HINTS: &[Binding] = &[
     GRAPH,
     TREE,
     ANALYZE,
+    ZOOM,
+    SEARCH,
+    SELECT,
+];
+
+/// Over DDL text: `v` is the tail's `select`.
+const TEXT_HINTS: &[Binding] = &[
+    REFRESH,
+    Binding::new(&[key('V')], "lines"),
+    Binding::new(&[key('Y')], "copy all"),
     ZOOM,
     SEARCH,
     SELECT,
@@ -270,6 +283,7 @@ impl State {
                 Some(SqlMode::Browsing) => CQL_HINTS,
                 Some(SqlMode::Editing) => QUERIES_HINTS,
             },
+            Panel::Contents if self.contents.text().is_some() => TEXT_HINTS,
             Panel::Contents if self.contents.mode == SelectionMode::Column => CONTENTS_COLUMN_HINTS,
             Panel::Structure if crate::view::ddl_tabs(self).len() < 2 => DDL_ONE_TAB_HINTS,
             panel => panel.hints(),

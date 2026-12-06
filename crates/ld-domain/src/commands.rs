@@ -194,6 +194,12 @@ const TABLES: &[Command] = &[
         "refresh the schema",
         Run::In(Panel::Objects),
     ),
+    // Answers in Structure too, and moves focus to Results.
+    Command::new(
+        &[Stroke::key(Key::Char('D'))],
+        "show the DDL",
+        Run::In(Panel::Objects),
+    ),
     DROP_TABLE,
 ];
 
@@ -316,6 +322,25 @@ const CONTENTS: &[Command] = &[
         &[Stroke::key(Key::Char('a'))],
         "analyze the plan",
         Run::In(Panel::Contents),
+    ),
+    // Inert: they answer over DDL text alone.
+    Command::new(&[Stroke::key(Key::Char('V'))], "select lines", Run::Inert),
+    Command::new(
+        &[Stroke::key(Key::Char('Y'))],
+        "copy all the DDL",
+        Run::Inert,
+    ),
+    Command::new(&[Stroke::key(Key::Char('w'))], "forward a word", Run::Inert),
+    Command::new(&[Stroke::key(Key::Char('b'))], "back a word", Run::Inert),
+    Command::new(
+        &[Stroke::key(Key::Char('0'))],
+        "start of the line",
+        Run::Inert,
+    ),
+    Command::new(
+        &[Stroke::key(Key::Char('$'))],
+        "end of the line",
+        Run::Inert,
     ),
     // Inert: they answer in column mode alone.
     Command::new(

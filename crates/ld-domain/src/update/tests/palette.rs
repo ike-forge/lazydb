@@ -319,6 +319,15 @@ fn enter_on_an_inert_row_closes_the_palette_and_stops() {
     }
 }
 
+/// `D` is filed where it is pressed and shows its answer in Results.
+fn landing(command: &crate::commands::Command, panel: Panel) -> Panel {
+    if command.binding.action == "show the DDL" {
+        Panel::Contents
+    } else {
+        panel
+    }
+}
+
 #[test]
 fn every_row_can_be_run() {
     for group in CATALOGUE {
@@ -337,7 +346,7 @@ fn every_row_can_be_run() {
                 ),
                 Run::In(panel) => assert_eq!(
                     state.focus(),
-                    panel,
+                    landing(command, panel),
                     "{:?} is filed under {panel:?}",
                     command.binding.action
                 ),
@@ -371,7 +380,7 @@ fn a_row_filed_under_a_panel_stays_in_that_panel() {
 
             assert_eq!(
                 state.focus(),
-                panel,
+                landing(command, panel),
                 "{:?} is filed under {panel:?} and leaves it",
                 command.binding.action
             );

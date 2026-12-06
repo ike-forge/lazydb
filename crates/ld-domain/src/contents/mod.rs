@@ -12,7 +12,7 @@ pub use running::{Running, elapsed};
 pub use filter::Filter;
 pub use grid_page::{GridPage, Order, Sort};
 pub use paging::{Continue, Failure, Fetch, Landed, MEMORY_STEP, Paging, ROW_STEP, Stopped, Stops};
-pub use subject::{Subject, TableRef};
+pub use subject::{Defined, Subject, TableRef};
 
 use crate::grid::ColumnScroll;
 use crate::inspect::Inspector;
@@ -20,6 +20,7 @@ use crate::model::{DbError, QueryId, Statement};
 use crate::plan::Plan;
 use crate::search::{Direction, Search};
 use crate::selection::Selection;
+use crate::text::{Point, TextPage};
 use crate::viewport::{Cursor, Scroll};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -117,6 +118,8 @@ pub enum ContentsState {
         /// Drawn in the panel: the fix belongs where the failure is.
         error: String,
     },
+    /// Built from the catalog, so never loading and never failed.
+    Text { of: Defined, page: Box<TextPage> },
 }
 
 impl ContentsPanel {
@@ -217,6 +220,52 @@ impl ContentsPanel {
         true
     }
 
+    #[must_use]
+    pub const fn text(&self) -> Option<&TextPage> {
+        match &self.state {
+            ContentsState::Text { page, .. } => Some(page),
+            _ => None,
+        }
+    }
+
+    pub const fn text_mut(&mut self) -> Option<&mut TextPage> {
+        match &mut self.state {
+            ContentsState::Text { page, .. } => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn show_text(&mut self, of: Defined, page: TextPage) {
+        self.draft = None;
+        self.plan = None;
+        self.state = ContentsState::Text {
+            of,
+            page: Box::new(page),
+        };
+        self.go_home();
+    }
+
+    /// Where the text cursor is; `None` over rows.
+    #[must_use]
+    pub fn point(&self) -> Option<Point> {
+        Some(self.text()?.point(self.cursor.index()))
+    }
+
+    pub fn go_to_point(&mut self, at: Point) {
+        let Some(page) = self.text_mut() else {
+            return;
+        };
+        page.set_column(at.column);
+        let len = page.len();
+        self.cursor.go_to(at.line, len);
+    }
+
+    /// What the row cursor walks: drawn rows, or the text's lines.
+    #[must_use]
+    pub fn cursor_len(&self) -> usize {
+        self.text().map_or_else(|| self.row_count(), TextPage::len)
+    }
+
     /// Flags matching cells; every row is still drawn.
     #[must_use]
     pub fn search(&self) -> Option<&Search> {
@@ -231,6 +280,10 @@ impl ContentsPanel {
     #[must_use]
     pub fn next_match(&self, from: (usize, usize), direction: Direction) -> Option<(usize, usize)> {
         let search = self.search.as_ref()?;
+        if let Some(page) = self.text() {
+            let hit = page.next_match(search, Point::new(from.0, from.1), direction)?;
+            return Some((hit.line, hit.column));
+        }
         let page = self.loaded()?;
         let columns = page.page().columns.len();
         // Over the arrangement: a row a filter dropped is not a match.

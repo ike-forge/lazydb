@@ -29,6 +29,7 @@ mod analyze;
 mod buffers;
 mod commit;
 mod connections;
+mod definition;
 mod drop;
 mod edit;
 mod export;
