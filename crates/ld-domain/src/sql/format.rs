@@ -9,6 +9,9 @@ use crate::engine::Engine;
 /// Two: the panel is short and narrow.
 const INDENT: &str = "  ";
 
+/// Past this a line is broken at its commas, else around its widest brackets.
+const WIDTH: usize = 80;
+
 /// Idempotent.
 #[must_use]
 pub fn format(engine: Engine, text: &str) -> String {
@@ -31,8 +34,8 @@ fn is_written(piece: &Piece) -> bool {
 #[derive(Default)]
 struct Layout {
     engine: Engine,
-    lines: Vec<String>,
-    line: String,
+    lines: Vec<Line>,
+    line: Line,
     /// A clause keyword inside brackets is not a clause.
     depth: usize,
     /// A blank line between statements.
@@ -53,7 +56,7 @@ impl Layout {
         };
 
         if std::mem::take(&mut self.separate) {
-            self.lines.push(String::new());
+            self.lines.push(Line::default());
         }
 
         // The indent was written when the last member's `;` wrapped; take it
@@ -61,7 +64,7 @@ impl Layout {
         if self.batched && piece.text == "APPLY" {
             self.batched = false;
             if self.blank() {
-                self.line.clear();
+                self.line.indent = 0;
             }
         }
 
@@ -69,11 +72,11 @@ impl Layout {
             self.wrap(continues(&piece.text));
         }
 
-        if self.spaces_before(piece) {
-            self.line.push(' ');
-        }
-
-        self.line.push_str(&piece.text);
+        let spaced = self.spaces_before(piece);
+        self.line.words.push(Word {
+            piece: piece.clone(),
+            spaced,
+        });
         self.track(piece);
 
         if ends_a_line(piece) {
@@ -100,9 +103,8 @@ impl Layout {
         }
     }
 
-    /// A line of only [`INDENT`] is still blank.
     fn blank(&self) -> bool {
-        self.line.trim_start().is_empty()
+        self.line.words.is_empty()
     }
 
     /// Compound clauses (`INSERT INTO`, `LEFT JOIN`) stay whole.
@@ -150,9 +152,11 @@ impl Layout {
     /// `count(id)` and `INSERT INTO orders (id)` are the same pieces; the
     /// line's opening clause tells them apart.
     fn binds_brackets(&self) -> bool {
-        !DEFINES
-            .iter()
-            .any(|clause| self.line.trim_start().starts_with(clause))
+        !self
+            .line
+            .words
+            .first()
+            .is_some_and(|first| DEFINES.contains(&first.piece.text.as_str()))
     }
 
     fn track(&mut self, piece: &Piece) {
@@ -178,21 +182,198 @@ impl Layout {
     /// A blank line is not closed, so consecutive clause keywords leave no gap.
     fn wrap(&mut self, indented: bool) {
         if self.blank() {
-            self.line.clear();
+            self.line = Line::default();
             return;
         }
 
         self.lines.push(std::mem::take(&mut self.line));
-        for _ in 0..usize::from(self.batched) + usize::from(indented) {
-            self.line.push_str(INDENT);
-        }
+        self.line.indent = usize::from(self.batched) + usize::from(indented);
     }
 
     fn finish(mut self) -> String {
         self.wrap(false);
 
-        self.lines.join("\n")
+        let engine = self.engine;
+        self.lines
+            .into_iter()
+            .flat_map(|line| line.fit(engine))
+            .map(|line| line.render())
+            .collect::<Vec<_>>()
+            .join("\n")
     }
+}
+
+/// A line comment is always a line's last word, so no split can put code
+/// after one.
+#[derive(Default, Clone)]
+struct Line {
+    indent: usize,
+    words: Vec<Word>,
+}
+
+#[derive(Clone)]
+struct Word {
+    piece: Piece,
+    spaced: bool,
+}
+
+impl Line {
+    fn of(indent: usize, words: &[Word]) -> Self {
+        Self {
+            indent,
+            words: words.to_vec(),
+        }
+    }
+
+    fn render(&self) -> String {
+        let mut out = INDENT.repeat(self.indent);
+        for (at, word) in self.words.iter().enumerate() {
+            if at > 0 && word.spaced {
+                out.push(' ');
+            }
+            out.push_str(&word.piece.text);
+        }
+
+        out
+    }
+
+    /// A block comment or dollar-quoted body may span lines.
+    fn width(&self) -> usize {
+        self.render()
+            .lines()
+            .map(|line| line.chars().count())
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Every split leaves each line fewer words, so this terminates.
+    fn fit(self, engine: Engine) -> Vec<Self> {
+        if self.width() <= WIDTH {
+            return vec![self];
+        }
+
+        match self.at_commas(engine).or_else(|| self.around_brackets()) {
+            Some(lines) => lines
+                .into_iter()
+                .flat_map(|line| line.fit(engine))
+                .collect(),
+            None => vec![self],
+        }
+    }
+
+    /// `SELECT a, b` becomes `SELECT` over one item per line.
+    fn at_commas(&self, engine: Engine) -> Option<Vec<Self>> {
+        let commas = commas(&self.words);
+        let first_comma = *commas.first()?;
+
+        let head = self.head(engine);
+        let mut lines = Vec::new();
+        let mut start = 0;
+        if head > 0 && head < first_comma {
+            lines.push(Self::of(self.indent, &self.words[..head]));
+            start = head;
+        }
+
+        for end in commas
+            .into_iter()
+            .map(|comma| comma + 1)
+            .chain([self.words.len()])
+        {
+            if start < end {
+                let indent = self.indent + usize::from(!lines.is_empty());
+                lines.push(Self::of(indent, &self.words[start..end]));
+                start = end;
+            }
+        }
+
+        (lines.len() > 1).then_some(lines)
+    }
+
+    /// The clause the items belong to: `SELECT`, `ORDER BY`, `SELECT DISTINCT`.
+    fn head(&self, engine: Engine) -> usize {
+        let opens = self.words.first().is_some_and(|first| {
+            first.piece.kind == Kind::Keyword
+                && clauses(engine).contains(&first.piece.text.as_str())
+        });
+        if !opens {
+            return 0;
+        }
+
+        1 + self.words[1..]
+            .iter()
+            .take_while(|word| {
+                word.piece.kind == Kind::Keyword
+                    && matches!(word.piece.text.as_str(), "BY" | "DISTINCT" | "ALL")
+            })
+            .count()
+    }
+
+    /// `IN (a, b)` becomes `IN (`, one item per line, then `)`.
+    fn around_brackets(&self) -> Option<Vec<Self>> {
+        let (open, close) = groups(&self.words)
+            .into_iter()
+            .filter(|(open, close)| close - open > 1)
+            .max_by_key(|&(open, close)| {
+                // Ties go to the first.
+                (
+                    Self::of(0, &self.words[open + 1..close]).width(),
+                    usize::MAX - open,
+                )
+            })?;
+
+        let content = &self.words[open + 1..close];
+        let mut lines = vec![Self::of(self.indent, &self.words[..=open])];
+        let mut start = 0;
+        for end in commas(content)
+            .into_iter()
+            .map(|comma| comma + 1)
+            .chain([content.len()])
+        {
+            lines.push(Self::of(self.indent + 1, &content[start..end]));
+            start = end;
+        }
+        lines.push(Self::of(self.indent, &self.words[close..]));
+
+        Some(lines)
+    }
+}
+
+/// A line may open inside brackets a line comment broke; its stray closers
+/// are ignored.
+fn commas(words: &[Word]) -> Vec<usize> {
+    let mut depth = 0_usize;
+    let mut found = Vec::new();
+    for (at, word) in words.iter().enumerate() {
+        match word.piece.text.as_str() {
+            "(" | "[" | "{" => depth += 1,
+            ")" | "]" | "}" => depth = depth.saturating_sub(1),
+            "," if depth == 0 => found.push(at),
+            _ => {}
+        }
+    }
+
+    found
+}
+
+/// Outermost matched pairs, as opener and closer positions.
+fn groups(words: &[Word]) -> Vec<(usize, usize)> {
+    let mut open = Vec::new();
+    let mut found = Vec::new();
+    for (at, word) in words.iter().enumerate() {
+        match word.piece.text.as_str() {
+            "(" | "[" | "{" => open.push(at),
+            ")" | "]" | "}" => {
+                if let Some(start) = open.pop()
+                    && open.is_empty()
+                {
+                    found.push((start, at));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    found
 }
 
 const fn compound(engine: Engine) -> &'static [(&'static str, &'static str)] {
@@ -508,6 +689,67 @@ mod tests {
         assert_eq!(
             formatted("select a[1], '{x}'::text[] from t"),
             "SELECT a[1], '{x}'::TEXT[]\nFROM t"
+        );
+    }
+
+    #[test]
+    fn a_long_in_list_takes_one_item_per_line() {
+        assert_eq!(
+            formatted(
+                "select * from t where status in ('pending', 'shipped', 'delivered', 'cancelled', 'refunded', 'lost') and id = 1"
+            ),
+            "SELECT *\nFROM t\nWHERE status IN (\n  'pending',\n  'shipped',\n  'delivered',\n  'cancelled',\n  'refunded',\n  'lost'\n)\n  AND id = 1"
+        );
+    }
+
+    #[test]
+    fn a_long_continuation_breaks_under_its_own_indent() {
+        assert_eq!(
+            formatted(
+                "SELECT * FROM t WHERE a = 1 AND status IN ('pending', 'shipped', 'delivered', 'cancelled', 'lost', 'returned')"
+            ),
+            "SELECT *\nFROM t\nWHERE a = 1\n  AND status IN (\n    'pending',\n    'shipped',\n    'delivered',\n    'cancelled',\n    'lost',\n    'returned'\n  )"
+        );
+    }
+
+    #[test]
+    fn a_long_select_list_takes_one_column_per_line() {
+        assert_eq!(
+            formatted(
+                "select distinct customer_id, order_total, shipping_address, billing_address, created_at from t"
+            ),
+            "SELECT DISTINCT\n  customer_id,\n  order_total,\n  shipping_address,\n  billing_address,\n  created_at\nFROM t"
+        );
+    }
+
+    #[test]
+    fn a_long_definition_breaks_inside_its_brackets_and_then_again_within() {
+        assert_eq!(
+            formatted(
+                "create table shop.orders (id uuid primary key, customer_id uuid not null, status text check (status in ('pending', 'shipped', 'delivered', 'cancelled', 'refunded', 'lost')))"
+            ),
+            "CREATE TABLE shop.orders (\n  id UUID PRIMARY KEY,\n  customer_id UUID NOT null,\n  status TEXT CHECK (\n    status IN (\n      'pending',\n      'shipped',\n      'delivered',\n      'cancelled',\n      'refunded',\n      'lost'\n    )\n  )\n)"
+        );
+    }
+
+    #[test]
+    fn a_short_list_stays_on_its_line() {
+        assert_eq!(
+            formatted("SELECT a, b FROM t WHERE c IN (1, 2, 3)"),
+            "SELECT a, b\nFROM t\nWHERE c IN (1, 2, 3)"
+        );
+    }
+
+    #[test]
+    fn a_line_comment_after_a_comma_never_swallows_the_next_item() {
+        let source = "SELECT first_long_column_name, second_long_column_name, -- why\nthird_long_column_name FROM t";
+        let laid_out = formatted(source);
+
+        assert!(
+            laid_out
+                .lines()
+                .all(|line| !line.contains("-- why") || line.trim_end().ends_with("-- why")),
+            "{laid_out}"
         );
     }
 }
