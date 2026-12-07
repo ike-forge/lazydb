@@ -29,6 +29,7 @@ fn full_page(count: usize) -> Page {
             })
             .collect(),
         next: Some(PagingState(vec![1])),
+        applied: None,
     }
 }
 
@@ -45,6 +46,7 @@ fn page(rows: &[(&str, &str)]) -> Page {
             })
             .collect(),
         next: None,
+        applied: None,
     }
 }
 

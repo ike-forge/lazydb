@@ -38,6 +38,7 @@ fn graphed() -> State {
                 values: vec![Value::Json(JOIN.to_owned())],
             }],
             next: None,
+            applied: None,
         },
         MaxColumnWidth::default(),
         QueryId::next,

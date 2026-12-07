@@ -269,6 +269,7 @@ fn grid_of_rows(columns: usize, rows: usize, width: usize) -> State {
                 })
                 .collect(),
             next: None,
+            applied: None,
         },
         crate::config::MaxColumnWidth::default(),
         QueryId::next,
@@ -308,6 +309,7 @@ fn page_of(rows: usize) -> Page {
             rows
         ],
         next: None,
+        applied: None,
     }
 }
 
@@ -342,6 +344,7 @@ fn grid_of_named_cells(columns: usize, rows: usize) -> State {
                 })
                 .collect(),
             next: None,
+            applied: None,
         },
         crate::config::MaxColumnWidth::default(),
         QueryId::next,
@@ -393,6 +396,7 @@ fn populated(focus: Panel) -> State {
                         20
                     ],
                     next: None,
+                    applied: None,
                 }),
                 took: Duration::ZERO,
             },
@@ -530,6 +534,7 @@ fn grid_over(
                 })
                 .collect(),
             next: None,
+            applied: None,
         },
         crate::config::MaxColumnWidth::default(),
         QueryId::next,
@@ -652,6 +657,7 @@ fn editable_grid_at(rows: usize, posture: Posture) -> State {
                 })
                 .collect(),
             next: None,
+            applied: None,
         },
         crate::config::MaxColumnWidth::default(),
         QueryId::next,
@@ -747,6 +753,7 @@ fn answer_plan(state: &mut State, json: &str) {
                     values: vec![Value::Json(json.to_owned())],
                 }],
                 next: None,
+                applied: None,
             }),
             took: Duration::ZERO,
         },

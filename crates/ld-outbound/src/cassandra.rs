@@ -16,9 +16,9 @@ use ld_domain::config::{
 use ld_domain::connection::Transaction;
 use ld_domain::introspection::cassandra::{COLUMNS, INDEXES, KEYSPACES, TABLES, TYPES, VIEWS};
 use ld_domain::model::{
-    Catalog, Column, ColumnKind, ConnId, DbError, Index, KeyColumn, KeyRole, Options, Page,
-    PagingState, PrimaryKey, RelationKind, Row, Schema, SortOrder, Statement, Table, UserType,
-    Value,
+    Applied, Catalog, Column, ColumnKind, ConnId, DbError, Index, KeyColumn, KeyRole, Options,
+    Page, PagingState, PrimaryKey, RelationKind, Row, Schema, SortOrder, Statement, Table,
+    UserType, Value,
 };
 use ld_domain::ports::Database;
 use ld_domain::posture::Posture;
@@ -375,9 +375,14 @@ fn to_page(result: scylla::response::query_result::QueryResult) -> Result<Page, 
 
     let result = match result.into_rows_result() {
         Ok(result) => result,
-        // The driver reports a `Void` result as a failed downcast; it is an
-        // empty page, not a rejection.
-        Err(IntoRowsResultError::ResultNotRows(_)) => return Ok(Page::default()),
+        // The driver reports a `Void` result as a failed downcast; it is a
+        // write or DDL that applied, not a rejection.
+        Err(IntoRowsResultError::ResultNotRows(_)) => {
+            return Ok(Page {
+                applied: Some(Applied::Uncounted),
+                ..Page::default()
+            });
+        }
         Err(error) => return Err(DbError::Invalid(error.to_string())),
     };
 
@@ -402,6 +407,7 @@ fn to_page(result: scylla::response::query_result::QueryResult) -> Result<Page, 
         columns,
         rows,
         next: None,
+        applied: None,
     })
 }
 

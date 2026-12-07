@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::Applied;
 
 fn on_namespace() -> State {
     droppable_tree()
@@ -546,6 +547,7 @@ fn typed_grid(sql: &str, columns: &[&str]) -> State {
                     .collect(),
             }],
             next: None,
+            applied: None,
         },
         crate::config::MaxColumnWidth::default(),
         QueryId::next,
@@ -700,6 +702,35 @@ fn a_completed_delete_re_reads_the_grid_rather_than_the_schema() {
     assert_eq!(
         toasted(&state),
         Some((Severity::Info, "deleted 1 row from shop.orders"))
+    );
+}
+
+#[test]
+fn a_counted_delete_toasts_the_rows_the_server_deleted_not_the_keys_sent() {
+    let mut state = deletable(3);
+    press(&mut state, Key::Char('d'));
+    press(&mut state, Key::Char('y'));
+    let query = state
+        .dropping
+        .as_ref()
+        .expect("the delete is outstanding")
+        .query();
+
+    update(
+        &mut state,
+        Msg::PageReady {
+            query,
+            page: Box::new(Page {
+                applied: Some(Applied::Counted(0)),
+                ..Page::default()
+            }),
+            took: Duration::ZERO,
+        },
+    );
+
+    assert_eq!(
+        toasted(&state),
+        Some((Severity::Info, "deleted 0 rows from shop.orders"))
     );
 }
 

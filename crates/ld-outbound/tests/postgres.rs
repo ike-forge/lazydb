@@ -10,8 +10,8 @@ use ld_domain::config::{
 };
 use ld_domain::connection::Transaction;
 use ld_domain::model::{
-    ColumnDefault, ConnId, ConstraintKind, DbError, Page, RelationKind, RelationRef, Statement,
-    StatementKind, Value,
+    Applied, ColumnDefault, ConnId, ConstraintKind, DbError, Page, RelationKind, RelationRef,
+    Statement, StatementKind, Value,
 };
 use ld_domain::ports::Database;
 use ld_domain::posture::Posture;
@@ -549,6 +549,40 @@ async fn rows_yanked_as_inserts_recreate_themselves_in_a_copy() {
     assert_eq!(
         matched.rows[0].values[0],
         Value::Int(i64::try_from(page.rows.len()).expect("fits"))
+    );
+}
+
+#[tokio::test]
+async fn a_statement_without_rows_reports_what_dml_counted_and_nothing_for_ddl() {
+    let db = connected(Posture::Writable, DriverConfig::default()).await;
+    let applied = async |sql: &str| {
+        db.execute(conn(), &Statement::typed(ld_domain::Engine::Postgres, sql))
+            .await
+            .expect("runs")
+            .applied
+    };
+
+    assert_eq!(
+        applied("CREATE TEMP TABLE applied_count (id int)").await,
+        Some(Applied::Uncounted)
+    );
+    assert_eq!(
+        applied("INSERT INTO applied_count SELECT generate_series(1, 5)").await,
+        Some(Applied::Counted(5))
+    );
+    assert_eq!(
+        applied("BEGIN;\nDELETE FROM applied_count WHERE id IN (1, 2, 9);\nCOMMIT;").await,
+        Some(Applied::Counted(2)),
+        "a batch's BEGIN and COMMIT count nothing"
+    );
+    assert_eq!(
+        applied("DELETE FROM applied_count WHERE id = 3 RETURNING id").await,
+        None,
+        "RETURNING is a result set"
+    );
+    assert_eq!(
+        applied("DROP TABLE applied_count").await,
+        Some(Applied::Uncounted)
     );
 }
 

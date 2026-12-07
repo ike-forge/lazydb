@@ -187,6 +187,7 @@ mod tests {
                 })
                 .collect(),
             next: None,
+            applied: None,
         }
     }
 

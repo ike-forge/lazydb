@@ -370,6 +370,7 @@ mod tests {
                 values: vec![Value::Text(value.clone())],
             }],
             next: None,
+            applied: None,
         };
 
         let drawn_width = crate::grid::widths(&page, crate::config::MaxColumnWidth::default())[0];

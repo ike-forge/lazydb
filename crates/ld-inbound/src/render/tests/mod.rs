@@ -215,6 +215,7 @@ fn page_of(columns: &[&str], rows: &[&[Value]]) -> Page {
             })
             .collect(),
         next: None,
+        applied: None,
     }
 }
 
@@ -238,6 +239,7 @@ fn sized_page(columns: usize, rows: usize) -> Page {
             })
             .collect(),
         next: None,
+        applied: None,
     }
 }
 

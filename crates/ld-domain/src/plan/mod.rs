@@ -183,6 +183,7 @@ impl Plan {
                 .collect(),
             rows,
             next: None,
+            applied: None,
         }
     }
 }
@@ -448,6 +449,7 @@ mod tests {
                 values: vec![Value::Json(json.to_owned())],
             }],
             next: None,
+            applied: None,
         }
     }
 
@@ -633,6 +635,7 @@ mod analyzed {
                     values: vec![Value::Json(ANALYZED.to_owned())],
                 }],
                 next: None,
+                applied: None,
             },
         )
         .expect("a plan")

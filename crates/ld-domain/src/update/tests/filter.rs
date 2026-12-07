@@ -21,6 +21,7 @@ fn columnar_grid(column: usize) -> State {
                 })
                 .collect(),
             next: None,
+            applied: None,
         },
         crate::config::MaxColumnWidth::default(),
         QueryId::next,
@@ -235,6 +236,7 @@ fn exporting_the_fetched_rows_writes_the_ones_the_grid_is_showing() {
                 })
                 .collect(),
             next: None,
+            applied: None,
         },
         crate::config::MaxColumnWidth::default(),
         QueryId::next,

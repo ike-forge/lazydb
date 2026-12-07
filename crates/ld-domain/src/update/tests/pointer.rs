@@ -37,6 +37,7 @@ fn showing_rows(count: usize) -> State {
                 })
                 .collect(),
             next: None,
+            applied: None,
         },
         crate::config::MaxColumnWidth::default(),
         QueryId::next,
@@ -62,6 +63,7 @@ fn showing_columns(columns: usize) -> State {
                     .collect(),
             }],
             next: None,
+            applied: None,
         },
         crate::config::MaxColumnWidth::default(),
         QueryId::next,

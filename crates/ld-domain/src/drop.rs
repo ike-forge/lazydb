@@ -91,7 +91,7 @@ impl Target {
                 format!(
                     "{} {} from {}",
                     keys.len(),
-                    rows(keys.len()),
+                    rows(keys.len() as u64),
                     table.qualified()
                 )
             }
@@ -126,7 +126,7 @@ impl Target {
                 let mut segments = vec![Segment::plain(format!(
                     "Delete {} {} from ",
                     keys.len(),
-                    rows(keys.len())
+                    rows(keys.len() as u64)
                 ))];
                 segments.extend(table.segments());
                 segments
@@ -136,7 +136,7 @@ impl Target {
 }
 
 /// Never "1 rows".
-fn rows(count: usize) -> &'static str {
+pub(crate) const fn rows(count: u64) -> &'static str {
     if count == 1 { "row" } else { "rows" }
 }
 

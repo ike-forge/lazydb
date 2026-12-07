@@ -28,6 +28,7 @@ fn a_stated_column_width_is_the_grids_cap() {
                     values: vec![crate::model::Value::Text("x".repeat(100))],
                 }],
                 next: None,
+                applied: None,
             }),
             took: Duration::ZERO,
         },

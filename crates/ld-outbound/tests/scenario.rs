@@ -167,6 +167,7 @@ fn customers() -> Page {
             },
         ],
         next: None,
+        applied: None,
     }
 }
 
@@ -697,6 +698,7 @@ async fn a_page_without_the_whole_primary_key_deletes_nothing() {
             values: vec![Value::Text("ada@example.com".to_owned())],
         }],
         next: None,
+        applied: None,
     });
     let mut state = on_a_table(&cluster).await;
     state.geometry = state.geometry.with_drop_fits(true);
@@ -726,6 +728,7 @@ fn keyed_rows(count: usize) -> Page {
             })
             .collect(),
         next: None,
+        applied: None,
     }
 }
 

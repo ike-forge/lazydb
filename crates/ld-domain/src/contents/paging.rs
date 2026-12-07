@@ -322,6 +322,7 @@ impl ContentsPanel {
                     columns,
                     rows,
                     next,
+                    applied,
                 } = page;
                 // An empty page with a successor is skipped past rather than
                 // shown as the end.
@@ -348,6 +349,7 @@ impl ContentsPanel {
                             columns,
                             rows,
                             next: None,
+                            applied,
                         },
                         cap,
                     )),
@@ -591,6 +593,7 @@ mod tests {
             columns: Vec::new(),
             rows: vec![Row::default(); rows],
             next: next.then(|| PagingState(vec![1])),
+            applied: None,
         };
         let (mut panel, query) = loading();
         panel.page_ready(

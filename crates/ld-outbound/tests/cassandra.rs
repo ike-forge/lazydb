@@ -10,8 +10,8 @@ use ld_domain::config::{
     CassandraTarget, ConnectionConfig, ConnectionName, DriverConfig, PageSize, Target,
 };
 use ld_domain::model::{
-    Catalog, ColumnKind, ConnId, DbError, Page, RelationKind, SchemaKind, SortOrder, Statement,
-    Value,
+    Applied, Catalog, ColumnKind, ConnId, DbError, Page, RelationKind, SchemaKind, SortOrder,
+    Statement, Value,
 };
 use ld_domain::ports::Database;
 use ld_domain::posture::Posture;
@@ -204,6 +204,33 @@ async fn every_seeded_table_rebuilds_into_ddl_cassandra_accepts() {
             .await;
         assert!(created.is_ok(), "{ddl}\n{created:?}");
     }
+}
+
+#[tokio::test]
+async fn a_cql_write_applies_without_a_count() {
+    let (engines, conn) = connected(Posture::Writable).await;
+    let applied = async |cql: &str| {
+        engines
+            .execute(conn, &Statement::typed(Engine::Cassandra, cql))
+            .await
+            .expect("runs")
+            .applied
+    };
+
+    applied(
+        "CREATE KEYSPACE IF NOT EXISTS ddl_check WITH replication = \
+         {'class': 'SimpleStrategy', 'replication_factor': 1}",
+    )
+    .await;
+    assert_eq!(
+        applied("CREATE TABLE IF NOT EXISTS ddl_check.applied (id int PRIMARY KEY)").await,
+        Some(Applied::Uncounted)
+    );
+    assert_eq!(
+        applied("DELETE FROM ddl_check.applied WHERE id IN (1, 2)").await,
+        Some(Applied::Uncounted),
+        "a missing key deletes as well as a present one"
+    );
 }
 
 /// Into `script_<keyspace>`, so the seeded ones stay untouched. A view's and

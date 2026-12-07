@@ -2,7 +2,7 @@ use crate::connection::Transaction;
 use crate::contents::{ContentsState, Continue, Failure, Landed, Subject, TableRef};
 use crate::history::Entry;
 use crate::log::{Outcome, Trace};
-use crate::model::{ConnId, DbError, Page, QueryId, Statement};
+use crate::model::{Applied, ConnId, DbError, Page, QueryId, Statement};
 use crate::overlay::Message;
 use crate::panel::Panel;
 use crate::plan::Analysis;
@@ -25,7 +25,8 @@ pub(super) fn page_ready(
         return Vec::new();
     };
     let probe = probe(state, &stmt);
-    let rows = page.rows.len();
+    let applied = page.applied;
+    let detail = applied.map_or_else(|| format!("{} rows", page.rows.len()), Applied::describe);
     // A drop's result reaches the panel too and is dropped there: the panel is
     // not waiting on that id.
     let landed = state.contents.page_ready(
@@ -39,14 +40,10 @@ pub(super) fn page_ready(
     let mut effects: Vec<Effect> = probe.into_iter().collect();
     effects.extend(match landed {
         Landed::Elsewhere | Landed::Read => {
-            state.log.complete(
-                Trace::Query(query),
-                Outcome::Succeeded {
-                    detail: format!("{rows} rows"),
-                    took,
-                },
-            );
-            let mut effects = finish_drop(state, query, None);
+            state
+                .log
+                .complete(Trace::Query(query), Outcome::Succeeded { detail, took });
+            let mut effects = finish_drop(state, query, Ok(applied));
             effects.extend(finish_commit(state, query, None));
             effects
         }
@@ -129,7 +126,7 @@ pub(super) fn query_failed(state: &mut State, query: QueryId, error: &DbError) -
     }
     state.mark_dirty();
     let mut effects: Vec<Effect> = probe.into_iter().collect();
-    effects.extend(finish_drop(state, query, Some(error)));
+    effects.extend(finish_drop(state, query, Err(error)));
     effects.extend(finish_commit(state, query, Some(error)));
     effects
 }
@@ -147,7 +144,7 @@ pub(super) fn cancel(state: &mut State) -> Vec<Effect> {
         state.in_flight.remove(&query);
         state.log.complete(Trace::Query(query), Outcome::Cancelled);
         state.contents.failed(query, &DbError::Cancelled);
-        effects.extend(finish_drop(state, query, Some(&DbError::CancelledWrite)));
+        effects.extend(finish_drop(state, query, Err(&DbError::CancelledWrite)));
         effects.extend(finish_commit(state, query, Some(&DbError::CancelledWrite)));
         effects.push(Effect::Cancel(query));
     }

@@ -7,7 +7,7 @@ use crate::engine::Engine;
 use crate::jobs::Dropping;
 use crate::key;
 use crate::log::Outcome;
-use crate::model::{Catalog, DbError, Key, QueryId, Row, Table};
+use crate::model::{Applied, Catalog, DbError, Key, QueryId, Row, Table};
 use crate::overlay::{Message, Overlay};
 use crate::panel::Panel;
 use crate::sql::NotTableRows;
@@ -288,7 +288,7 @@ pub(super) fn start_drop(state: &mut State) -> Vec<Effect> {
 pub(super) fn finish_drop(
     state: &mut State,
     query: QueryId,
-    error: Option<&DbError>,
+    result: Result<Option<Applied>, &DbError>,
 ) -> Vec<Effect> {
     if state.dropping.as_ref().map(Dropping::query) != Some(query) {
         return Vec::new();
@@ -298,23 +298,32 @@ pub(super) fn finish_drop(
     };
     state.dirty = true;
 
-    if let Some(error) = error {
-        raise(
-            state,
-            Message {
-                title: "Not dropped".to_owned(),
-                message: error.to_string(),
-                severity: Severity::Danger,
-            },
-        );
-        return Vec::new();
-    }
+    let applied = match result {
+        Ok(applied) => applied,
+        Err(error) => {
+            raise(
+                state,
+                Message {
+                    title: "Not dropped".to_owned(),
+                    message: error.to_string(),
+                    severity: Severity::Danger,
+                },
+            );
+            return Vec::new();
+        }
+    };
 
     state.notify(
         Severity::Info,
-        match dropped.target() {
-            Target::Rows { .. } => format!("deleted {}", dropped.target().qualified()),
-            Target::Schema { .. } | Target::Table(_) => {
+        match (dropped.target(), applied) {
+            // Rows another session removed since the grid loaded count none.
+            (Target::Rows { table, .. }, Some(Applied::Counted(count))) => format!(
+                "deleted {count} {} from {}",
+                crate::drop::rows(count),
+                table.qualified()
+            ),
+            (Target::Rows { .. }, _) => format!("deleted {}", dropped.target().qualified()),
+            (Target::Schema { .. } | Target::Table(_), _) => {
                 format!("dropped {}", dropped.target().qualified())
             }
         },

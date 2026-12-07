@@ -106,6 +106,7 @@ impl GridPage {
             columns: self.page.columns.clone(),
             rows,
             next: None,
+            applied: None,
         };
         let natural = crate::grid::natural_widths(&added);
         for (width, wider) in self
@@ -386,6 +387,7 @@ mod tests {
                     })
                     .collect(),
                 next,
+                applied: None,
             },
             MaxColumnWidth::default(),
             QueryId::next,
@@ -555,6 +557,7 @@ mod tests {
                 columns: Vec::new(),
                 rows: Vec::new(),
                 next: None,
+                applied: None,
             },
             MaxColumnWidth::default(),
             QueryId::next,
@@ -615,6 +618,7 @@ mod tests {
                 })
                 .collect(),
             next: next.then(|| PagingState(vec![1])),
+            applied: None,
         };
         for order in [Order::Ascending, Order::Descending] {
             let (mut panel, query) = loading();
@@ -658,6 +662,7 @@ mod tests {
                     })
                     .collect(),
                 next: None,
+                applied: None,
             },
         );
 
@@ -679,6 +684,7 @@ mod tests {
                     values: vec![Value::Int(7)],
                 }],
                 next: None,
+                applied: None,
             },
         );
 
@@ -698,6 +704,7 @@ mod tests {
                     values: vec![Value::Text("x".repeat(20))],
                 }],
                 next: None,
+                applied: None,
             },
         );
 
@@ -718,6 +725,7 @@ mod tests {
                     values: vec![Value::Text("x".repeat(60))],
                 }],
                 next: None,
+                applied: None,
             },
         );
 

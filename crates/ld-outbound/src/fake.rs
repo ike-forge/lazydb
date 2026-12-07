@@ -313,6 +313,7 @@ mod tests {
                 values: vec![Value::Int(id)],
             }],
             next: next.map(|byte| PagingState(vec![byte])),
+            applied: None,
         }
     }
 

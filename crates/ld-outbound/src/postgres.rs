@@ -16,7 +16,7 @@ use ld_domain::config::{
 };
 use ld_domain::connection::Transaction;
 use ld_domain::model::{
-    Catalog, ConnId, DbError, Page, PagingState, Row, Statement, StatementKind, Value,
+    Applied, Catalog, ConnId, DbError, Page, PagingState, Row, Statement, StatementKind, Value,
 };
 use ld_domain::plan::Wait;
 use ld_domain::ports::{Database, SecretResolver as _};
@@ -228,7 +228,7 @@ impl Database for Postgres {
 
     async fn execute(&self, conn: ConnId, stmt: &Statement) -> Result<Page, DbError> {
         let open = self.session(conn).await?;
-        run(&open, &stmt.sql).await
+        run(&open, &stmt.sql, stmt.kind).await
     }
 
     /// `LIMIT/OFFSET` around the statement (architecture.md §6). One row past
@@ -243,7 +243,7 @@ impl Database for Postgres {
         let open = self.session(conn).await?;
 
         let Some(inner) = pageable(stmt) else {
-            return run(&open, &stmt.sql).await;
+            return run(&open, &stmt.sql, stmt.kind).await;
         };
 
         let offset = cursor.map_or(0, offset_of);
@@ -253,7 +253,7 @@ impl Database for Postgres {
             size + 1
         );
 
-        let mut page = run(&open, &sql).await?;
+        let mut page = run(&open, &sql, stmt.kind).await?;
         if page.rows.len() as u64 > size {
             page.rows.truncate(page_size.get() as usize);
             page.next = Some(PagingState((offset + size).to_be_bytes().to_vec()));
@@ -408,7 +408,7 @@ impl Drop for CancelOnDrop {
     }
 }
 
-async fn run(open: &Arc<Open>, sql: &str) -> Result<Page, DbError> {
+async fn run(open: &Arc<Open>, sql: &str, kind: StatementKind) -> Result<Page, DbError> {
     let guard = CancelOnDrop {
         open: Some(Arc::clone(open)),
     };
@@ -426,7 +426,7 @@ async fn run(open: &Arc<Open>, sql: &str) -> Result<Page, DbError> {
             .simple_query(sql)
             .await
             .map_err(|error| db_error(&error))?;
-        Ok::<_, DbError>(page(messages, types.as_deref()))
+        Ok::<_, DbError>(page(messages, types.as_deref(), kind))
     };
 
     // An elapsed timeout drops the guard armed, which cancels server-side.
@@ -435,16 +435,20 @@ async fn run(open: &Arc<Open>, sql: &str) -> Result<Page, DbError> {
     Ok(page)
 }
 
-/// The last result set wins, as in psql.
-fn page(messages: Vec<SimpleQueryMessage>, types: Option<&[Type]>) -> Page {
+/// The last result set wins, as in psql. Without one, the counts of every
+/// command tag add up: a batch's `BEGIN` and `COMMIT` count none.
+fn page(messages: Vec<SimpleQueryMessage>, types: Option<&[Type]>, kind: StatementKind) -> Page {
     let mut columns = Vec::new();
     let mut rows = Vec::new();
+    let mut described = false;
+    let mut affected = 0_u64;
 
     for message in messages {
         match message {
-            SimpleQueryMessage::RowDescription(described) => {
-                columns = described.iter().map(|c| c.name().to_owned()).collect();
+            SimpleQueryMessage::RowDescription(description) => {
+                columns = description.iter().map(|c| c.name().to_owned()).collect();
                 rows.clear();
+                described = true;
             }
             SimpleQueryMessage::Row(row) => {
                 let values = (0..row.len())
@@ -455,14 +459,27 @@ fn page(messages: Vec<SimpleQueryMessage>, types: Option<&[Type]>) -> Page {
                     .collect();
                 rows.push(Row { values });
             }
+            SimpleQueryMessage::CommandComplete(count) => {
+                affected = affected.saturating_add(count);
+            }
             _ => {}
         }
     }
+
+    // The driver reads a tag without a count, `CREATE TABLE` or `SET`, as 0,
+    // so only DML's count means rows.
+    let applied = (!described).then_some(match kind {
+        StatementKind::Write => Applied::Counted(affected),
+        StatementKind::Read | StatementKind::Destructive | StatementKind::Catalog => {
+            Applied::Uncounted
+        }
+    });
 
     Page {
         columns,
         rows,
         next: None,
+        applied,
     }
 }
 

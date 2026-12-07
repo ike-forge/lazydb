@@ -460,6 +460,7 @@ pub(crate) mod tests_support {
                 })
                 .collect(),
             next: None,
+            applied: None,
         }
     }
 
@@ -509,6 +510,7 @@ mod tests {
                     .collect(),
             }],
             next: None,
+            applied: None,
         }
     }
 
@@ -538,6 +540,7 @@ mod tests {
                     },
                 ],
                 next: None,
+                applied: None,
             },
             MaxColumnWidth::default(),
             QueryId::next,
@@ -630,6 +633,7 @@ mod tests {
                 columns: Vec::new(),
                 rows: vec![Row { values: Vec::new() }],
                 next: None,
+                applied: None,
             },
             MaxColumnWidth::default(),
             QueryId::next,

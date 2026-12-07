@@ -11,7 +11,7 @@ use crate::contents::{
 };
 use crate::engine::Engine;
 use crate::inspect::{Inspected, Inspector};
-use crate::model::{Catalog, ColumnKind, KeyRole, Value};
+use crate::model::{Applied, Catalog, ColumnKind, KeyRole, Value};
 use crate::panel::Panel;
 use crate::search::Search;
 use crate::selection::Ranges;
@@ -334,6 +334,18 @@ fn graph(state: &State) -> PanelBody {
 fn grid(state: &State, subject: &Subject, grid_page: &GridPage) -> PanelBody {
     let page = grid_page.page();
 
+    if let Some(applied) = page.applied
+        && page.rows.is_empty()
+    {
+        return PanelBody::Notice {
+            text: match applied {
+                Applied::Counted(_) => applied.describe(),
+                Applied::Uncounted => "Applied".to_owned(),
+            },
+            token: Some(Token::Severity(Severity::Info)),
+        };
+    }
+
     if page.rows.is_empty() {
         return waiting("No rows");
     }
@@ -621,6 +633,7 @@ mod tests {
                 })
                 .collect(),
             next: None,
+            applied: None,
         }
     }
 
@@ -841,6 +854,27 @@ mod tests {
                 token: Some(Token::Muted),
             }
         );
+    }
+
+    #[test]
+    fn a_statement_without_rows_says_what_it_applied_rather_than_no_rows() {
+        for (applied, text) in [
+            (Applied::Counted(3), "3 rows affected"),
+            (Applied::Uncounted, "Applied"),
+        ] {
+            let state = showing(Page {
+                applied: Some(applied),
+                ..Page::default()
+            });
+
+            assert_eq!(
+                contents_body(&state),
+                PanelBody::Notice {
+                    text: text.to_owned(),
+                    token: Some(Token::Severity(Severity::Info)),
+                }
+            );
+        }
     }
 
     #[test]

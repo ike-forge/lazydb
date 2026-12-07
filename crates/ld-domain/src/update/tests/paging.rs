@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::Applied;
 
 fn land_page(state: &mut State, page: Page) -> Vec<Effect> {
     let query = state.contents.outstanding().expect("a page is outstanding");
@@ -139,6 +140,34 @@ fn an_empty_first_page_is_followed_under_the_reads_one_entry() {
         Some(Outcome::Succeeded { detail, .. }) if detail == "2 rows"
     ));
     assert_eq!(state.contents.row_count(), 2);
+}
+
+#[test]
+fn a_statement_without_rows_is_logged_by_what_it_applied() {
+    for (applied, logged) in [
+        (Applied::Counted(3), "3 rows affected"),
+        (Applied::Counted(1), "1 row affected"),
+        (Applied::Uncounted, "applied"),
+    ] {
+        let mut state = read_shop_orders();
+        press(&mut state, Key::Enter);
+
+        land_page(
+            &mut state,
+            Page {
+                applied: Some(applied),
+                ..Page::default()
+            },
+        );
+
+        assert!(
+            matches!(
+                state.log.entries().last().map(Entry::outcome),
+                Some(Outcome::Succeeded { detail, .. }) if detail == logged
+            ),
+            "{applied:?}"
+        );
+    }
 }
 
 #[test]
