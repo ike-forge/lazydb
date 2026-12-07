@@ -524,37 +524,94 @@ fn d_is_inert_where_the_rows_cannot_be_addressed() {
     }
 }
 
-#[test]
-fn d_is_inert_over_a_grid_filled_by_a_typed_statement() {
+fn typed_grid(sql: &str, columns: &[&str]) -> State {
     let mut state = deletable(2);
     let query = QueryId::next();
     state.contents.requested(
         query,
-        Subject::Typed("SELECT * FROM shop.orders".to_owned()),
-        crate::model::Statement::typed(crate::Engine::Postgres, "SELECT * FROM shop.orders"),
+        Subject::Typed(sql.to_owned()),
+        crate::model::Statement::typed(crate::Engine::Postgres, sql),
     );
     state.contents.page_ready(
         query,
         Page {
-            columns: vec!["id".to_owned(), "created_at".to_owned()],
+            columns: columns.iter().map(|name| (*name).to_owned()).collect(),
             rows: vec![Row {
-                values: vec![
-                    Value::Uuid("8f14e45f".to_owned()),
-                    Value::Text("0".to_owned()),
-                ],
+                values: columns
+                    .iter()
+                    .map(|name| match *name {
+                        "id" => Value::Uuid("8f14e45f".to_owned()),
+                        _ => Value::Text("0".to_owned()),
+                    })
+                    .collect(),
             }],
             next: None,
         },
         crate::config::MaxColumnWidth::default(),
         QueryId::next,
     );
+    state
+}
 
-    press(&mut state, Key::Char('d'));
+#[test]
+fn a_typed_read_of_one_table_with_its_key_deletes_by_that_key() {
+    for sql in [
+        "SELECT * FROM shop.orders",
+        "select o.created_at, o.id from shop.orders o where o.id = '8f14e45f'",
+        "SELECT created_at, id FROM orders LIMIT 10;",
+    ] {
+        let mut state = typed_grid(sql, &["created_at", "id"]);
+        press(&mut state, Key::Char('d'));
 
-    assert!(
-        state.overlay.is_none(),
-        "a typed statement names its table in text this will not trust"
-    );
+        let effects = press(&mut state, Key::Char('y'));
+
+        assert_eq!(
+            deleted_cql(&effects).as_deref(),
+            Some(
+                "DELETE FROM \"shop\".\"orders\" WHERE \"id\" = '8f14e45f'::uuid \
+                 AND \"created_at\" = '0'::timestamp"
+            ),
+            "{sql}"
+        );
+    }
+}
+
+#[test]
+fn a_typed_read_that_is_not_one_tables_keyed_rows_says_why() {
+    for (sql, columns, why) in [
+        (
+            "SELECT * FROM shop.orders o JOIN shop.lines l ON l.order_id = o.id",
+            &["created_at", "id"][..],
+            "only a single-table SELECT can delete its rows",
+        ),
+        (
+            "SELECT id, created_at FROM shop.orders GROUP BY id, created_at",
+            &["id", "created_at"],
+            "grouped rows are not a table's rows",
+        ),
+        (
+            "SELECT id FROM shop.orders",
+            &["id"],
+            "select created_at as itself to delete these rows",
+        ),
+        (
+            "SELECT id, note AS created_at FROM shop.orders",
+            &["id", "created_at"],
+            "select created_at as itself to delete these rows",
+        ),
+        (
+            "SELECT * FROM shop.missing",
+            &["id", "created_at"],
+            "the schema has no table missing",
+        ),
+    ] {
+        let mut state = typed_grid(sql, columns);
+
+        press(&mut state, Key::Char('d'));
+
+        assert!(state.overlay.is_none(), "{sql}");
+        assert_eq!(toasted(&state), Some((Severity::Info, why)), "{sql}");
+    }
 }
 
 #[test]
@@ -659,4 +716,32 @@ fn ctrl_c_on_a_running_drop_frees_the_job_and_warns_it_may_still_land() {
         panic!("the drop's outcome is unknown, which is worth reading");
     };
     assert!(message.message.contains("may still have been applied"));
+}
+
+#[test]
+fn an_unqualified_table_two_namespaces_hold_is_not_guessed() {
+    let mut state = typed_grid("SELECT * FROM orders", &["created_at", "id"]);
+    let conn = current_conn(&state);
+    update(
+        &mut state,
+        Msg::SchemaLoaded {
+            conn,
+            schema: Box::new(tabled_schema(&[
+                ("archive", &["orders"]),
+                ("shop", &["orders"]),
+            ])),
+            took: Duration::ZERO,
+        },
+    );
+
+    press(&mut state, Key::Char('d'));
+
+    assert!(state.overlay.is_none());
+    assert_eq!(
+        toasted(&state),
+        Some((
+            Severity::Info,
+            "qualify orders: more than one schema holds it"
+        ))
+    );
 }

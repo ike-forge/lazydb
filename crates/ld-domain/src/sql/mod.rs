@@ -7,12 +7,14 @@ mod format;
 mod keywords;
 mod lex;
 mod next;
+mod read;
 mod resolve;
 mod statements;
 mod templates;
 
 pub use complete::{Candidate, CandidateKind, Completion, Trigger, suggest};
 pub use format::format;
+pub use read::{NotTableRows, TableRead, table_read};
 pub use resolve::{Analysis, Context, Expect, Name, Role, Statement};
 pub use statements::{Span, statements};
 

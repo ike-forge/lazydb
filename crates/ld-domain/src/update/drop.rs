@@ -3,11 +3,14 @@
 use crate::connection::Transaction;
 use crate::contents::{ContentsState, Subject, TableRef};
 use crate::drop::{DropPrompt, Target};
+use crate::engine::Engine;
 use crate::jobs::Dropping;
+use crate::key;
 use crate::log::Outcome;
-use crate::model::{DbError, Key, QueryId, Row};
+use crate::model::{Catalog, DbError, Key, QueryId, Row, Table};
 use crate::overlay::{Message, Overlay};
 use crate::panel::Panel;
+use crate::sql::NotTableRows;
 use crate::state::State;
 use crate::style::Severity;
 use crate::tree::Node;
@@ -22,7 +25,7 @@ use super::{
 pub(crate) fn drop_target(state: &State) -> Option<Target> {
     match state.focus() {
         Panel::Objects => tree_target(state),
-        Panel::Contents => rows_target(state),
+        Panel::Contents => rows_target(state).ok(),
         Panel::Structure | Panel::Queries => None,
     }
 }
@@ -47,21 +50,28 @@ pub(super) fn tree_target(state: &State) -> Option<Target> {
 }
 
 /// The whole range, by primary key, in every selection mode: a column range
-/// addresses no row.
-pub(super) fn rows_target(state: &State) -> Option<Target> {
+/// addresses no row. `Err` says why, for the toast.
+pub(super) fn rows_target(state: &State) -> Result<Target, String> {
+    const UNADDRESSED: &str = "these rows cannot be addressed by primary key";
+
     let ContentsState::Loaded { subject, page, .. } = state.contents.state() else {
-        return None;
+        return Err(UNADDRESSED.to_owned());
     };
-    // A typed statement's table name is not trusted for a `WHERE` we write.
-    let Subject::Table(table) = subject else {
-        return None;
+    let catalog = state
+        .schema()
+        .ok_or_else(|| "the schema has not loaded".to_owned())?;
+    let (table, described) = match subject {
+        Subject::Table(table) => {
+            let described = catalog
+                .schemas
+                .get(&table.namespace)
+                .and_then(|namespace| namespace.tables.get(&table.table))
+                .ok_or_else(|| format!("the schema no longer has {}", table.qualified()))?;
+            (table.clone(), described)
+        }
+        Subject::Typed(sql) => typed_table(state.engine(), catalog, sql, &page.page().columns)?,
+        Subject::Plan(..) => return Err("a plan's rows are not a table's".to_owned()),
     };
-    let described = state
-        .schema()?
-        .schemas
-        .get(&table.namespace)?
-        .tables
-        .get(&table.table)?;
 
     let selected = spanned(&state.contents.rows, state.contents.cursor.index());
     // `GridPage::row`: the cursor counts drawn rows, so indexing `page.rows`
@@ -69,15 +79,73 @@ pub(super) fn rows_target(state: &State) -> Option<Target> {
     let rows: Vec<&Row> = selected
         .indices()
         .map(|index| page.row(index))
-        .collect::<Option<Vec<_>>>()?;
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| UNADDRESSED.to_owned())?;
+
+    if key::columns(described).is_empty() {
+        return Err(format!("{} has no primary key", table.qualified()));
+    }
 
     Target::rows(
         state.engine(),
-        table,
+        &table,
         described,
         &page.page().columns,
         rows.into_iter(),
     )
+    .ok_or_else(|| UNADDRESSED.to_owned())
+}
+
+/// A typed read's rows are its table's when it is one ungrouped `SELECT` that
+/// passes every key column through under its own name. An unqualified name is
+/// taken only where one namespace holds it: the tree cursor is not what the
+/// server resolved it against.
+fn typed_table<'a>(
+    engine: Engine,
+    catalog: &'a Catalog,
+    sql: &str,
+    columns: &[String],
+) -> Result<(TableRef, &'a Table), String> {
+    let read = crate::sql::table_read(engine, sql).map_err(|why| {
+        match why {
+            NotTableRows::NotOneTable => "only a single-table SELECT can delete its rows",
+            NotTableRows::Grouped => "grouped rows are not a table's rows",
+            NotTableRows::Json => "SELECT JSON rows carry no key columns",
+        }
+        .to_owned()
+    })?;
+    let name = &read.table;
+
+    let mut holders = catalog.schemas.values().filter(|namespace| {
+        name.namespace
+            .as_ref()
+            .is_none_or(|wanted| *wanted == namespace.name)
+            && namespace.tables.contains_key(&name.table)
+    });
+    let namespace = match (holders.next(), holders.next()) {
+        (Some(namespace), None) => namespace,
+        (None, _) => return Err(format!("the schema has no table {}", name.table)),
+        (Some(_), Some(_)) => {
+            return Err(format!(
+                "qualify {}: more than one {} holds it",
+                name.table,
+                engine.namespace()
+            ));
+        }
+    };
+    let described = &namespace.tables[&name.table];
+
+    // A heading the page holds twice is the first's, whichever that is.
+    if let Some(missing) = key::columns(described).into_iter().find(|(column, _)| {
+        !read.passes_through(column) || columns.iter().filter(|c| c == column).count() != 1
+    }) {
+        return Err(format!(
+            "select {} as itself to delete these rows",
+            missing.0
+        ));
+    }
+
+    Ok((TableRef::in_schema(namespace, &name.table), described))
 }
 
 /// Silent refusals are greyed on the bar. The posture refusal is not silent:
@@ -97,18 +165,23 @@ pub(super) fn open_drop(state: &mut State) {
         return;
     }
 
-    let Some(target) = drop_target(state) else {
-        match state.focus() {
-            Panel::Objects if state.tables.selects_many() => {
-                state.notify(Severity::Info, "drop takes one node, not a selection");
-            }
-            Panel::Contents => state.notify(
-                Severity::Info,
-                "these rows cannot be addressed by primary key",
-            ),
-            Panel::Objects | Panel::Structure | Panel::Queries => {}
+    let target = match state.focus() {
+        Panel::Contents => rows_target(state),
+        Panel::Objects if state.tables.selects_many() => {
+            Err("drop takes one node, not a selection".to_owned())
         }
-        return;
+        Panel::Objects | Panel::Structure | Panel::Queries => {
+            drop_target(state).ok_or_else(String::new)
+        }
+    };
+    let target = match target {
+        Ok(target) => target,
+        Err(why) => {
+            if !why.is_empty() {
+                state.notify(Severity::Info, why);
+            }
+            return;
+        }
     };
 
     state.overlay = Some(Overlay::Drop(DropPrompt::opened(

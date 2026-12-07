@@ -524,7 +524,7 @@ impl Machine {
 }
 
 /// SQL folds an unquoted name and keeps a quoted one exactly.
-fn fold(text: &str) -> String {
+pub(super) fn fold(text: &str) -> String {
     match text
         .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))
