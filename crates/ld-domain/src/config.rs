@@ -335,6 +335,9 @@ pub struct PostgresTarget {
     pub sslmode: Option<SslMode>,
     pub trust: Trust,
     pub identity: Option<ClientIdentity>,
+    /// Schemas an unqualified name is looked up in, in order. Empty: the
+    /// server's `search_path`.
+    pub search_path: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -347,6 +350,8 @@ pub struct CassandraTarget {
     pub tls: Tls,
     /// Every request's: there is no transaction to scope one to.
     pub consistency: Consistency,
+    /// The keyspace an unqualified name is in, as `USE` sets it.
+    pub keyspace: Option<String>,
 }
 
 impl CassandraTarget {
@@ -359,6 +364,7 @@ impl CassandraTarget {
             credentials: None,
             tls: Tls::default(),
             consistency: Consistency::default(),
+            keyspace: None,
         }
     }
 }

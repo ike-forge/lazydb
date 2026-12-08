@@ -207,6 +207,9 @@ Layered as LazyCassandra architecture.md §7. A connection is
 resolved at connect time as libpq resolves them, `Target::Cassandra` holds
 hosts, discovery, datacenter, credentials, TLS and consistency. Unstated,
 `engine` is inferred from the keys, so both predecessors' files load.
+Unqualified names resolve against Postgres's `search_path` (sent in the
+startup `options`) or Cassandra's `keyspace` (the driver's `USE`), each in its
+engine's terms. The session can still change them.
 
 Postgres scopes a session to one database; opening another reconnects the
 same entry with `database` replaced. Connecting anywhere empties the grid,

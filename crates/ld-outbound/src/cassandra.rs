@@ -196,6 +196,12 @@ impl Database for Cassandra {
             builder = builder.user(username, password);
         }
 
+        if let Some(keyspace) = &target.keyspace {
+            // Case-sensitive: the name is the catalog's as written, which
+            // `USE` would fold to lower case unless quoted.
+            builder = builder.use_keyspace(keyspace, true);
+        }
+
         if target.discovery == Discovery::ContactPoints {
             builder = builder.address_translator(Arc::new(ToTunnel(tunnel(target).await?)));
         }

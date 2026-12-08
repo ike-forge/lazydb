@@ -350,6 +350,35 @@ async fn a_statement_that_cannot_be_wrapped_runs_unpaged() {
 }
 
 #[tokio::test]
+async fn a_search_path_resolves_unqualified_names_beside_the_read_only_rail() {
+    let db = Postgres::new();
+    // A space and capitals: what the startup `options` must escape and quote.
+    let target = fixture(Posture::ReadOnly, |target| {
+        target.search_path = vec!["Edge Cases".to_owned(), "shop".to_owned()];
+    });
+    db.connect(conn(), &target, &DriverConfig::default())
+        .await
+        .expect("the fixture accepts the options");
+
+    let page = db
+        .execute(
+            conn(),
+            &read("SELECT 1 FROM \"Mixed Case\" CROSS JOIN customer LIMIT 1"),
+        )
+        .await
+        .expect("both schemas are on the path");
+    assert_eq!(page.rows.len(), 1);
+
+    let write = db
+        .execute(
+            conn(),
+            &read("WITH gone AS (DELETE FROM order_line RETURNING 1) SELECT count(*) FROM gone"),
+        )
+        .await;
+    assert_eq!(write, Err(DbError::ReadOnly));
+}
+
+#[tokio::test]
 async fn a_read_only_connection_is_refused_writes_by_the_server() {
     let db = connected(Posture::ReadOnly, DriverConfig::default()).await;
     // Classified as a read so the domain's rail is not what stops it.

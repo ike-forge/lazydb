@@ -102,6 +102,8 @@
 # sslrootcert = "~/certs/root.pem"     # unset: the system's roots
 # sslcert     = "~/certs/client.pem"   # a client certificate; both or neither
 # sslkey      = "~/certs/client.key"
+# search_path = ["shop", "public"]     # unset: the server's; where an
+#                                      # unqualified table is looked up
 
 # `sslmode` is libpq's: `prefer` and `require` encrypt without checking the
 # server, `verify-ca` checks the chain, `verify-full` the chain and the name.
@@ -130,6 +132,7 @@
 #                                            # or { file = "~/.cassandra/pw" }
 # tls        = true                          # or a table, below; unset = plaintext
 # consistency = "local-quorum"               # every request's; cqlsh's spellings work too
+# keyspace   = "audit"                       # unset: none; as `USE` sets it
 
 # `tls = true` verifies the server against the system's root certificates.
 # The table form states what differs:

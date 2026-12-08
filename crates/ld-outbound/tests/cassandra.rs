@@ -72,6 +72,31 @@ async fn read(cql: &str) -> Page {
         .expect("the read succeeds")
 }
 
+#[tokio::test]
+async fn a_keyspace_resolves_unqualified_names() {
+    let mut entry = fixture(Posture::ReadOnly);
+    if let Target::Cassandra(target) = &mut entry.target {
+        target.keyspace = Some("shop".to_owned());
+    }
+    let engines = Engines::new();
+    let conn = ConnId::next();
+    engines
+        .connect(conn, &entry, &DriverConfig::default())
+        .await
+        .expect("the fixture has the keyspace");
+
+    let page = engines
+        .execute_paged(
+            conn,
+            &Statement::typed(Engine::Cassandra, "SELECT * FROM customers_by_id LIMIT 1"),
+            PageSize::default(),
+            None,
+        )
+        .await
+        .expect("an unqualified table is shop's");
+    assert_eq!(page.rows.len(), 1);
+}
+
 #[allow(
     clippy::expect_used,
     reason = "allow-expect-in-tests only covers #[test]-attributed items, not helpers they call"

@@ -424,6 +424,7 @@ const POSTGRES_ONLY: &[&str] = &[
     "sslrootcert",
     "sslcert",
     "sslkey",
+    "search_path",
 ];
 const CASSANDRA_ONLY: &[&str] = &[
     "hosts",
@@ -433,6 +434,7 @@ const CASSANDRA_ONLY: &[&str] = &[
     "cqlshrc",
     "tls",
     "consistency",
+    "keyspace",
 ];
 
 fn stated_keys(layer: &ConnectionLayer) -> Vec<&'static str> {
@@ -445,6 +447,7 @@ fn stated_keys(layer: &ConnectionLayer) -> Vec<&'static str> {
         ("sslrootcert", layer.sslrootcert.is_some()),
         ("sslcert", layer.sslcert.is_some()),
         ("sslkey", layer.sslkey.is_some()),
+        ("search_path", layer.search_path.is_some()),
         ("hosts", layer.hosts.is_some()),
         ("discovery", layer.discovery.is_some()),
         ("datacenter", layer.datacenter.is_some()),
@@ -452,6 +455,7 @@ fn stated_keys(layer: &ConnectionLayer) -> Vec<&'static str> {
         ("cqlshrc", layer.cqlshrc.is_some()),
         ("tls", layer.tls.is_some()),
         ("consistency", layer.consistency.is_some()),
+        ("keyspace", layer.keyspace.is_some()),
     ]
     .into_iter()
     .filter_map(|(key, stated)| stated.then_some(key))
@@ -532,8 +536,27 @@ fn password(layer: Option<CredentialLayer>) -> Option<Credential> {
     })
 }
 
-fn postgres(layer: ConnectionLayer, report: &mut Report) -> Result<PostgresTarget, Refusal> {
-    let mut config = PostgresTarget::default();
+fn postgres(mut layer: ConnectionLayer, report: &mut Report) -> Result<PostgresTarget, Refusal> {
+    let search_path = match layer.search_path.take() {
+        None => Vec::new(),
+        Some(path) if path.is_empty() => {
+            return Err((
+                layer.name.at.clone(),
+                "search_path names at least one schema; leave it out for the server's".to_owned(),
+            ));
+        }
+        Some(path) if path.iter().any(String::is_empty) => {
+            return Err((
+                layer.name.at.clone(),
+                "search_path: a schema name is never empty".to_owned(),
+            ));
+        }
+        Some(path) => path,
+    };
+    let mut config = PostgresTarget {
+        search_path,
+        ..PostgresTarget::default()
+    };
     let refuse = |at: &Located<String>, reason: String| (at.at.clone(), reason);
     let unlocated = |reason: String| (None, reason);
 
@@ -666,6 +689,9 @@ fn cassandra(layer: ConnectionLayer) -> Result<CassandraTarget, Refusal> {
         .map_err(|reason| refuse(reason.to_owned()))?;
     let tls = connection_tls(layer.tls, credentials.as_ref())
         .map_err(|reason| refuse(format!("tls: {reason}")))?;
+    if layer.keyspace.as_deref() == Some("") {
+        return Err(refuse("keyspace is never empty".to_owned()));
+    }
 
     Ok(CassandraTarget {
         hosts,
@@ -674,6 +700,7 @@ fn cassandra(layer: ConnectionLayer) -> Result<CassandraTarget, Refusal> {
         credentials,
         tls,
         consistency,
+        keyspace: layer.keyspace,
     })
 }
 
@@ -1183,6 +1210,30 @@ mod tests {
         );
         refused("url = \"mysql://db/app\"", "url");
         refused("url = \"postgresql://db/app\"\nhost = \"db\"", "host");
+        refused("search_path = []", "search_path");
+        refused("search_path = [\"shop\", \"\"]", "search_path");
+        refused("engine = \"postgres\"\nkeyspace = \"shop\"", "keyspace");
+        refused(
+            "hosts = [\"h:9042\"]\nsearch_path = [\"shop\"]",
+            "search_path",
+        );
+        refused("hosts = [\"h:9042\"]\nkeyspace = \"\"", "keyspace");
+    }
+
+    #[test]
+    fn the_default_namespace_is_stated_in_each_engines_terms() {
+        let (config, diagnostics) = config_of(&["[[connections]]\nname = \"app\"\n\
+             url = \"postgresql://db/orders\"\nsearch_path = [\"Shop\", \"public\"]\n\
+             [[connections]]\nname = \"events\"\nhosts = [\"h:9042\"]\nkeyspace = \"Audit\"\n\
+             [[connections]]\nname = \"bare\"\n"]);
+
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(pg(&config.connections[0]).search_path, ["Shop", "public"]);
+        assert_eq!(
+            cassandra(&config.connections[1]).keyspace.as_deref(),
+            Some("Audit")
+        );
+        assert!(pg(&config.connections[2]).search_path.is_empty());
     }
 
     #[test]
