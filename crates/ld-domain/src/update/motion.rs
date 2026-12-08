@@ -383,7 +383,7 @@ pub(super) fn follow_grid_columns(state: &mut State) {
     // Clamp before follow: the other order lets the clamp hide the selected
     // cell.
     columns.clamp_to(&widths, available);
-    columns.follow(column, &widths, available);
+    columns.glide(column, &widths, available, state.config.transition);
 
     state.contents.column_scroll = columns;
 }

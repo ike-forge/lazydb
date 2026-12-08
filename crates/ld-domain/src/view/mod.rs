@@ -615,6 +615,8 @@ pub enum PanelBody {
         selected: usize,
         offset: usize,
         first_column: usize,
+        /// Mid-glide; the hit map still answers to `first_column`.
+        panning: Option<crate::grid::Panning>,
         column: usize,
         mode: SelectionMode,
         /// Zero for a grid with no rows.

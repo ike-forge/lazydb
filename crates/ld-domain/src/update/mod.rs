@@ -366,6 +366,7 @@ fn apply(state: &mut State, msg: Msg) -> Vec<Effect> {
             {
                 state.slide = None;
             }
+            state.contents.column_scroll.advance();
             if state.animating() {
                 state.contents.tick();
             }

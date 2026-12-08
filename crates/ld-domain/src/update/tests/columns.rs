@@ -270,3 +270,30 @@ fn home_and_end_still_reach_the_ends_of_the_row_list() {
         "still on the column it was on"
     );
 }
+
+#[test]
+fn scrolling_the_grid_sideways_glides_for_the_transition_then_stops_the_frames() {
+    let mut state = grid_of(4, 18);
+
+    press(&mut state, Key::Char('l'));
+
+    assert!(state.animating(), "a glide wants frames");
+    let mut frames = 0;
+    while state.animating() {
+        update(&mut state, Msg::Frame);
+        frames += 1;
+    }
+    assert_eq!(frames, 13, "200ms in 16ms frames");
+    assert_eq!(state.contents.column_scroll.first(), 1);
+}
+
+#[test]
+fn with_transitions_off_the_grid_scrolls_sideways_at_once() {
+    let mut state = grid_of(4, 18);
+    state.config.transition = crate::config::TransitionMs::try_new(0).unwrap();
+
+    press(&mut state, Key::Char('l'));
+
+    assert_eq!(state.contents.column_scroll.first(), 1);
+    assert!(!state.animating());
+}

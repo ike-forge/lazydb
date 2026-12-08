@@ -232,7 +232,8 @@ pub enum Icons {
     Off,
 }
 
-/// Off stills the plan graph; the Queries slide answers to `transition_ms`.
+/// Off stills the plan graph; the Queries slide and the grid's glide answer to
+/// `transition_ms`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Motion {
     #[default]

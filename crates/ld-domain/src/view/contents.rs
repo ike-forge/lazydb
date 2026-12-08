@@ -382,7 +382,7 @@ fn grid(state: &State, subject: &Subject, grid_page: &GridPage) -> PanelBody {
         .map(|name| column_token(state.schema(), table.as_ref(), name))
         .collect();
 
-    let (widths, _) = grid_page.drawn(state.geometry.grid_width());
+    let (widths, available) = grid_page.drawn(state.geometry.grid_width());
 
     PanelBody::Grid {
         columns: page
@@ -425,6 +425,7 @@ fn grid(state: &State, subject: &Subject, grid_page: &GridPage) -> PanelBody {
         selected: state.contents.cursor.index(),
         offset,
         first_column: state.contents.column_scroll.first(),
+        panning: state.contents.column_scroll.panning(&widths, available),
         column: state.contents.column.index(),
         mode: state.contents.mode,
         gutter: crate::grid::gutter(grid_page.len()),

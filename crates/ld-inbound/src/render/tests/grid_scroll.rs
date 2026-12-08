@@ -472,3 +472,41 @@ fn has_horizontal_scrollbar(buffer: &Buffer, title: &str) -> bool {
             .is_some_and(|cell| cell.symbol() == symbols::line::THICK_HORIZONTAL)
     })
 }
+
+#[test]
+fn a_glide_draws_the_columns_part_way_and_holds_the_gutter_still() {
+    let state = walked_wide(&[0, 5]);
+    assert_eq!(state.contents.column_scroll.first(), 1);
+    let at_rest = draw_state(60, 12, &state);
+    let mut view = view_model(&state);
+    let PanelBody::Grid { panning, .. } = &mut view.panels[2].body else {
+        panic!("the Contents panel draws a grid");
+    };
+    *panning = Some(ld_domain::grid::Panning { from: 0, skip: 3 });
+
+    let gliding = draw_view(60, 12, &view);
+    let area = block_area(&gliding, "Results");
+    let heading = area.y + 1;
+    let at = |buffer: &Buffer| {
+        (area.x..area.right()).find(|x| {
+            buffer.cell((*x, heading)).map(Cell::symbol) == Some("c")
+                && buffer.cell((x + 1, heading)).map(Cell::symbol) == Some("1")
+        })
+    };
+
+    assert_eq!(
+        at(&gliding),
+        at(&at_rest).map(|x| x + 6 + COLUMN_SPACING - 3),
+        "three cells into c0, so c1 stands the rest of c0 and its spacing right of rest"
+    );
+    let data = first_cell(area, 1);
+    for y in area.y + 1..area.bottom() - 1 {
+        for x in area.x..data {
+            assert_eq!(
+                gliding.cell((x, y)),
+                at_rest.cell((x, y)),
+                "the bar and gutter do not move: ({x}, {y})"
+            );
+        }
+    }
+}

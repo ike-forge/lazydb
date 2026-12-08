@@ -1,4 +1,5 @@
-//! Queries growing or shrinking as it takes or loses focus. Counted in
+//! Queries growing or shrinking as it takes or loses focus, and the grid
+//! gliding to a new first column. Counted in
 //! [`Msg::Frame`](crate::Msg::Frame)s, so the domain still reads no clock.
 
 use crate::config::TransitionMs;
@@ -6,46 +7,19 @@ use crate::config::TransitionMs;
 /// How often `ld-app` sends a frame while a slide runs.
 pub const FRAME_MS: u16 = 16;
 
-/// Where Queries is heading.
+/// Frames counted toward an arrival.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Toward {
-    /// Focused: its focused share.
-    Expanded,
-    /// Unfocused: hugging its buffer.
-    Resting,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Slide {
-    toward: Toward,
+pub struct Tween {
     frame: u16,
     frames: u16,
 }
 
-impl Slide {
-    /// `None` when transitions are off. Turning one under way back starts
-    /// where it stands rather than from the far end.
+impl Tween {
+    /// `None` when transitions are off.
     #[must_use]
-    pub fn start(length: TransitionMs, toward: Toward, running: Option<Self>) -> Option<Self> {
+    pub fn start(length: TransitionMs) -> Option<Self> {
         let frames = length.get().div_ceil(FRAME_MS);
-        if frames == 0 {
-            return None;
-        }
-        let frame = running
-            .filter(|slide| slide.toward != toward)
-            .map_or(0, |slide| {
-                frames.saturating_sub(slide.frame * frames / slide.frames.max(1))
-            });
-        Some(Self {
-            toward,
-            frame,
-            frames,
-        })
-    }
-
-    #[must_use]
-    pub const fn toward(self) -> Toward {
-        self.toward
+        (frames > 0).then_some(Self { frame: 0, frames })
     }
 
     /// True once it has arrived.
@@ -63,6 +37,53 @@ impl Slide {
     }
 }
 
+/// Where Queries is heading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Toward {
+    /// Focused: its focused share.
+    Expanded,
+    /// Unfocused: hugging its buffer.
+    Resting,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Slide {
+    toward: Toward,
+    tween: Tween,
+}
+
+impl Slide {
+    /// `None` when transitions are off. Turning one under way back starts
+    /// where it stands rather than from the far end.
+    #[must_use]
+    pub fn start(length: TransitionMs, toward: Toward, running: Option<Self>) -> Option<Self> {
+        let mut tween = Tween::start(length)?;
+        if let Some(running) = running.filter(|slide| slide.toward != toward) {
+            let Tween { frame, frames } = running.tween;
+            tween.frame = tween
+                .frames
+                .saturating_sub(frame * tween.frames / frames.max(1));
+        }
+        Some(Self { toward, tween })
+    }
+
+    #[must_use]
+    pub const fn toward(self) -> Toward {
+        self.toward
+    }
+
+    /// True once it has arrived.
+    pub fn advance(&mut self) -> bool {
+        self.tween.advance()
+    }
+
+    /// Ease-out cubic, in thousandths of the way.
+    #[must_use]
+    pub fn progress(self) -> u16 {
+        self.tween.progress()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -74,6 +95,7 @@ mod tests {
     #[test]
     fn zero_turns_it_off() {
         assert_eq!(Slide::start(length(0), Toward::Expanded, None), None);
+        assert_eq!(Tween::start(length(0)), None);
     }
 
     #[test]
@@ -101,8 +123,8 @@ mod tests {
             slide.advance();
         });
         let back = Slide::start(length(200), Toward::Resting, Some(slide));
-        assert_eq!(back.map(|s| s.frame), Some(10));
+        assert_eq!(back.map(|s| s.tween.frame), Some(10));
         let again = Slide::start(length(200), Toward::Expanded, Some(slide));
-        assert_eq!(again.map(|s| s.frame), Some(0));
+        assert_eq!(again.map(|s| s.tween.frame), Some(0));
     }
 }

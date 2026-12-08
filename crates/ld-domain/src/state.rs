@@ -155,6 +155,7 @@ impl State {
     #[must_use]
     pub fn animating(&self) -> bool {
         self.slide.is_some()
+            || self.contents.column_scroll.gliding()
             || (self.config.motion == crate::config::Motion::On
                 && self.contents.shows_graph()
                 && self.overlay.is_none())

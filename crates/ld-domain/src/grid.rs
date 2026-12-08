@@ -7,8 +7,9 @@ use std::borrow::Cow;
 use unicode_width::UnicodeWidthStr as _;
 
 use crate::cell;
-use crate::config::MaxColumnWidth;
+use crate::config::{MaxColumnWidth, TransitionMs};
 use crate::model::Page;
+use crate::slide::Tween;
 
 /// Two: an ellipsised value with one blank reads as one word with the next
 /// column.
@@ -145,6 +146,39 @@ pub fn gutter(rows: usize) -> u16 {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ColumnScroll {
     first: usize,
+    glide: Option<Glide>,
+}
+
+/// The cells the drawn grid still stands left of `first`, or right when
+/// negative, closing as the tween runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Glide {
+    distance: i64,
+    tween: Tween,
+}
+
+impl Glide {
+    fn lag(self) -> i64 {
+        self.distance * i64::from(1000 - self.tween.progress()) / 1000
+    }
+}
+
+/// Part way through a glide: the grid drawn from column `from`, `skip` cells
+/// into it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Panning {
+    pub from: usize,
+    pub skip: u16,
+}
+
+/// Cells from the first column's start to `column`'s, as the renderer lays
+/// them out.
+fn origin(widths: &[u16], column: usize, available: u16) -> i64 {
+    widths
+        .iter()
+        .take(column)
+        .map(|width| i64::from((*width).min(available)) + i64::from(COLUMN_SPACING))
+        .sum()
 }
 
 impl ColumnScroll {
@@ -169,6 +203,56 @@ impl ColumnScroll {
         while self.first < column && column >= self.first + fitting(widths, self.first, available) {
             self.first += 1;
         }
+    }
+
+    /// [`Self::follow`], gliding over `length` from where the grid stands
+    /// drawn. A jump further than the panel starts a panel away.
+    pub fn glide(&mut self, column: usize, widths: &[u16], available: u16, length: TransitionMs) {
+        let before = self.first;
+        let standing = origin(widths, before, available) - self.glide.map_or(0, Glide::lag);
+        self.follow(column, widths, available);
+        if self.first == before {
+            return;
+        }
+
+        let reach = i64::from(available);
+        let distance = (origin(widths, self.first, available) - standing).clamp(-reach, reach);
+        self.glide = Tween::start(length)
+            .filter(|_| distance != 0)
+            .map(|tween| Glide { distance, tween });
+    }
+
+    #[must_use]
+    pub const fn gliding(self) -> bool {
+        self.glide.is_some()
+    }
+
+    pub fn advance(&mut self) {
+        if self
+            .glide
+            .as_mut()
+            .is_some_and(|glide| glide.tween.advance())
+        {
+            self.glide = None;
+        }
+    }
+
+    /// `None` at rest.
+    #[must_use]
+    pub fn panning(self, widths: &[u16], available: u16) -> Option<Panning> {
+        let lag = self.glide.map(Glide::lag).filter(|lag| *lag != 0)?;
+        let mut x = (origin(widths, self.first, available) - lag).max(0);
+
+        for (from, width) in widths.iter().enumerate() {
+            let span = i64::from((*width).min(available)) + i64::from(COLUMN_SPACING);
+            if x < span {
+                let skip = u16::try_from(x).ok()?;
+                return Some(Panning { from, skip });
+            }
+            x -= span;
+        }
+
+        None
     }
 }
 
@@ -419,6 +503,100 @@ mod tests {
         scroll.clamp_to(&[], 17);
 
         assert_eq!(scroll.first(), 0);
+    }
+
+    fn length(ms: u16) -> TransitionMs {
+        TransitionMs::try_new(ms).unwrap()
+    }
+
+    fn arrive(scroll: &mut ColumnScroll) -> usize {
+        let mut frames = 0;
+        while scroll.gliding() {
+            scroll.advance();
+            frames += 1;
+        }
+        frames
+    }
+
+    #[test]
+    fn a_glide_starts_where_the_grid_stood_and_arrives_at_rest() {
+        let mut scroll = ColumnScroll::default();
+
+        scroll.glide(3, &TWELVE, 19, length(200));
+
+        assert_eq!(scroll.first(), 1);
+        assert_eq!(
+            scroll.panning(&TWELVE, 19),
+            Some(Panning { from: 0, skip: 0 }),
+            "drawn where it stood before the step"
+        );
+        scroll.advance();
+        let Some(Panning { from, skip }) = scroll.panning(&TWELVE, 19) else {
+            panic!("still under way");
+        };
+        assert!(from == 0 && skip > 0, "on its way: {from} {skip}");
+        assert_eq!(arrive(&mut scroll), 12, "200ms in 16ms frames");
+        assert_eq!(scroll.panning(&TWELVE, 19), None);
+    }
+
+    #[test]
+    fn a_glide_left_starts_right_of_the_new_first_column() {
+        let mut scroll = ColumnScroll::default();
+        scroll.follow(11, &TWELVE, 19);
+
+        scroll.glide(8, &TWELVE, 19, length(200));
+
+        assert_eq!(scroll.first(), 8);
+        assert_eq!(
+            scroll.panning(&TWELVE, 19),
+            Some(Panning { from: 9, skip: 0 })
+        );
+    }
+
+    #[test]
+    fn a_glide_that_does_not_move_the_viewport_starts_nothing() {
+        let mut scroll = ColumnScroll::default();
+
+        scroll.glide(2, &TWELVE, 19, length(200));
+
+        assert!(!scroll.gliding());
+    }
+
+    #[test]
+    fn a_glide_turned_mid_way_continues_from_where_it_is_drawn() {
+        let mut scroll = ColumnScroll::default();
+        scroll.glide(3, &TWELVE, 19, length(200));
+        (0..3).for_each(|_| scroll.advance());
+        let drawn = scroll.panning(&TWELVE, 19);
+
+        scroll.glide(4, &TWELVE, 19, length(200));
+
+        assert_eq!(scroll.first(), 2);
+        assert_eq!(scroll.panning(&TWELVE, 19), drawn);
+    }
+
+    #[test]
+    fn a_long_jump_glides_in_from_a_panel_away() {
+        let mut scroll = ColumnScroll::default();
+
+        scroll.glide(11, &TWELVE, 19, length(200));
+
+        assert_eq!(scroll.first(), 9);
+        assert_eq!(
+            scroll.panning(&TWELVE, 19),
+            Some(Panning { from: 6, skip: 2 }),
+            "19 cells left of column 9, not from column 0"
+        );
+    }
+
+    #[test]
+    fn no_transition_moves_at_once() {
+        let mut scroll = ColumnScroll::default();
+
+        scroll.glide(3, &TWELVE, 19, length(0));
+
+        assert_eq!(scroll.first(), 1);
+        assert!(!scroll.gliding());
     }
 
     #[test]

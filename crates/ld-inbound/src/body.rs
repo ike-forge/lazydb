@@ -6,7 +6,7 @@
 use std::ops::Range;
 
 use ld_domain::contents::{Order, SelectionMode};
-use ld_domain::grid::{BAR, COLUMN_SPACING, MARKS, available, fitting};
+use ld_domain::grid::{BAR, COLUMN_SPACING, MARKS, Panning, available, fitting};
 use ld_domain::queries::{Highlight, SqlMode};
 use ld_domain::search::Search;
 use ld_domain::selection::Ranges;
@@ -17,12 +17,13 @@ use ld_domain::view::{
 };
 use ld_domain::viewport::Span;
 use ratatui::Frame;
+use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span as TextSpan, Text};
 use ratatui::widgets::{
-    Block, BorderType, Cell, Clear, List, ListItem, ListState, Paragraph, Row, Table, TableState,
-    Wrap,
+    Block, BorderType, Cell, Clear, List, ListItem, ListState, Paragraph, Row, StatefulWidget,
+    Table, TableState, Wrap,
 };
 use unicode_width::{UnicodeWidthChar as _, UnicodeWidthStr as _};
 
@@ -347,12 +348,20 @@ struct GridView<'a> {
     selected: usize,
     offset: usize,
     first_column: usize,
+    panning: Option<Panning>,
     column: usize,
     mode: SelectionMode,
     gutter: u16,
     rows_ranges: &'a Ranges,
     columns_ranges: &'a Ranges,
     band: Token,
+}
+
+struct Painted {
+    rows: Extent,
+    columns: Extent,
+    bands: Vec<Band<usize>>,
+    marks: Vec<Band<MarkAt>>,
 }
 
 fn grid(
@@ -362,7 +371,49 @@ fn grid(
     theme: Theme,
 ) -> (Extent, Extent, Vec<Band<usize>>, Vec<Band<MarkAt>>) {
     let area = chrome.inner;
+    let cap = available(area.width, view.gutter);
+    let painted = paint(frame.buffer_mut(), area, cap, view, theme);
 
+    if let Some(panning) = view.panning {
+        pan(frame.buffer_mut(), area, cap, view, panning, theme);
+    }
+
+    heading_rule(frame, chrome);
+
+    (painted.rows, painted.columns, painted.bands, painted.marks)
+}
+
+/// Mid-glide, the columns are painted off screen from where the glide stands
+/// and copied in over the at-rest ones, which still answer the pointer. The
+/// bar and gutter hold still.
+fn pan(buffer: &mut Buffer, area: Rect, cap: u16, view: &GridView, panning: Panning, theme: Theme) {
+    let wide = Rect {
+        width: area.width.saturating_add(panning.skip),
+        ..area
+    };
+    let mut off = Buffer::empty(wide);
+    let from = GridView {
+        first_column: panning.from,
+        ..*view
+    };
+    let _painted = paint(&mut off, wide, cap, &from, theme);
+
+    let lead = (BAR + view.gutter + COLUMN_SPACING).min(area.width);
+    for y in area.top()..area.bottom() {
+        for x in area.x + lead..area.right() {
+            if let (Some(cell), Some(to)) = (
+                off.cell((x.saturating_add(panning.skip), y)),
+                buffer.cell_mut((x, y)),
+            ) {
+                *to = cell.clone();
+            }
+        }
+    }
+}
+
+/// `cap` bounds a column wider than the panel, which `area` may not be
+/// off screen.
+fn paint(buffer: &mut Buffer, area: Rect, cap: u16, view: &GridView, theme: Theme) -> Painted {
     let GridView {
         columns,
         rows,
@@ -376,6 +427,7 @@ fn grid(
         rows_ranges,
         columns_ranges,
         band,
+        ..
     } = *view;
 
     // Shared by `visible` and the scrollbar: two copies could disagree by a row
@@ -391,7 +443,7 @@ fn grid(
     // shrinks every column, gutter included, with no ellipsis.
     let drawn_widths: Vec<u16> = widths[drawn.clone()]
         .iter()
-        .map(|width| (*width).min(available))
+        .map(|width| (*width).min(cap))
         .collect();
 
     let constraints = std::iter::once(Constraint::Length(BAR + gutter))
@@ -464,29 +516,27 @@ fn grid(
         let at = selected_column
             .map(|_| column - first_column)
             .map(|at| (columns_at[at].start, drawn_widths[at]));
-        crosshair(frame, area, drawn_row, at, theme);
+        crosshair(buffer, area, drawn_row, at, theme);
     }
 
-    frame.render_stateful_widget(table, area, &mut state);
-
-    heading_rule(frame, chrome);
+    StatefulWidget::render(table, area, buffer, &mut state);
 
     let marks = mark_bands(&columns[drawn], &drawn_widths, &columns_at);
 
-    (
-        Extent {
+    Painted {
+        rows: Extent {
             position: offset + state.offset(),
             total,
             visible: height,
         },
-        Extent {
+        columns: Extent {
             position: first_column,
             total: columns.len(),
             visible: shown,
         },
-        columns_at,
+        bands: columns_at,
         marks,
-    )
+    }
 }
 
 /// `SelectedCell` and `Flash` both invert, and two inversions cancel; the flash
@@ -512,7 +562,7 @@ fn cursor_cell(view: &GridView, theme: Theme) -> Style {
 /// held range's background. `row` counts from the first drawn row; `column` is
 /// in frame columns.
 fn crosshair(
-    frame: &mut Frame,
+    buffer: &mut Buffer,
     area: Rect,
     row: Option<usize>,
     column: Option<(u16, u16)>,
@@ -536,7 +586,7 @@ fn crosshair(
     ];
 
     for band in bands.into_iter().flatten() {
-        frame.buffer_mut().set_style(band.intersection(body), wash);
+        buffer.set_style(band.intersection(body), wash);
     }
 }
 
@@ -556,6 +606,7 @@ fn grid_view(body: &PanelBody) -> Option<GridView<'_>> {
         selected,
         offset,
         first_column,
+        panning,
         column,
         mode,
         gutter,
@@ -574,6 +625,7 @@ fn grid_view(body: &PanelBody) -> Option<GridView<'_>> {
         selected: *selected,
         offset: *offset,
         first_column: *first_column,
+        panning: *panning,
         column: *column,
         mode: *mode,
         gutter: *gutter,

@@ -40,7 +40,8 @@ every async result re-entering as a `Msg`, frame geometry the one backwards
 edge, messages batched per frame. Unchanged from LazyCassandra
 architecture.md §3.
 
-Queries slides to and from its focused height over `transition_ms`, counted in
+Queries slides to and from its focused height, and the results grid glides
+to a new first column, over `transition_ms`, counted in
 `Msg::Frame`s that `ld-app` sends every 16 ms only while `State::animating`
 says something moves, so the domain still reads no clock. The plan graph
 moves too while it is shown and no modal covers it, unless `animations =
