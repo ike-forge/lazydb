@@ -482,7 +482,11 @@ fn a_glide_draws_the_columns_part_way_and_holds_the_gutter_still() {
     let PanelBody::Grid { panning, .. } = &mut view.panels[2].body else {
         panic!("the Contents panel draws a grid");
     };
-    *panning = Some(ld_domain::grid::Panning { from: 0, skip: 3 });
+    *panning = Some(ld_domain::grid::Panning {
+        from: 0,
+        skip: 3,
+        end: 7,
+    });
 
     let gliding = draw_view(60, 12, &view);
     let area = block_area(&gliding, "Results");
@@ -498,6 +502,16 @@ fn a_glide_draws_the_columns_part_way_and_holds_the_gutter_still() {
         at(&gliding),
         at(&at_rest).map(|x| x + 6 + COLUMN_SPACING - 3),
         "three cells into c0, so c1 stands the rest of c0 and its spacing right of rest"
+    );
+    let row = |buffer: &Buffer| -> String {
+        (area.x..area.right())
+            .filter_map(|x| buffer.cell((x, heading)).map(Cell::symbol))
+            .collect()
+    };
+    assert!(
+        row(&gliding).ends_with("  c│"),
+        "c5 enters cut by the border, not whole once it fits: {:?}",
+        row(&gliding)
     );
     let data = first_cell(area, 1);
     for y in area.y + 1..area.bottom() - 1 {

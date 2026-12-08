@@ -372,7 +372,7 @@ fn grid(
 ) -> (Extent, Extent, Vec<Band<usize>>, Vec<Band<MarkAt>>) {
     let area = chrome.inner;
     let cap = available(area.width, view.gutter);
-    let painted = paint(frame.buffer_mut(), area, cap, view, theme);
+    let painted = paint(frame.buffer_mut(), area, cap, None, view, theme);
 
     if let Some(panning) = view.panning {
         pan(frame.buffer_mut(), area, cap, view, panning, theme);
@@ -385,10 +385,21 @@ fn grid(
 
 /// Mid-glide, the columns are painted off screen from where the glide stands
 /// and copied in over the at-rest ones, which still answer the pointer. The
-/// bar and gutter hold still.
+/// bar and gutter hold still. Off screen is wide enough for every column of
+/// the strip, so the one crossing the border is cut, not left out.
 fn pan(buffer: &mut Buffer, area: Rect, cap: u16, view: &GridView, panning: Panning, theme: Theme) {
+    let lead = BAR + view.gutter + COLUMN_SPACING;
+    let strip = view
+        .columns
+        .get(panning.from..panning.end.min(view.columns.len()))
+        .unwrap_or_default()
+        .iter()
+        .fold(lead, |sum, column| {
+            sum.saturating_add(column.width.min(cap))
+                .saturating_add(COLUMN_SPACING)
+        });
     let wide = Rect {
-        width: area.width.saturating_add(panning.skip),
+        width: strip.max(area.width.saturating_add(panning.skip)),
         ..area
     };
     let mut off = Buffer::empty(wide);
@@ -396,9 +407,9 @@ fn pan(buffer: &mut Buffer, area: Rect, cap: u16, view: &GridView, panning: Pann
         first_column: panning.from,
         ..*view
     };
-    let _painted = paint(&mut off, wide, cap, &from, theme);
+    let _painted = paint(&mut off, wide, cap, Some(panning.end), &from, theme);
 
-    let lead = (BAR + view.gutter + COLUMN_SPACING).min(area.width);
+    let lead = lead.min(area.width);
     for y in area.top()..area.bottom() {
         for x in area.x + lead..area.right() {
             if let (Some(cell), Some(to)) = (
@@ -411,9 +422,25 @@ fn pan(buffer: &mut Buffer, area: Rect, cap: u16, view: &GridView, panning: Pann
     }
 }
 
+/// What fits at rest, or up to `end` while panning.
+fn drawn(widths: &[u16], first: usize, end: Option<usize>, available: u16) -> Range<usize> {
+    first
+        ..end.map_or_else(
+            || first + fitting(widths, first, available),
+            |end| end.clamp(first, widths.len()),
+        )
+}
+
 /// `cap` bounds a column wider than the panel, which `area` may not be
-/// off screen.
-fn paint(buffer: &mut Buffer, area: Rect, cap: u16, view: &GridView, theme: Theme) -> Painted {
+/// off screen. `end`, one past the last column, overrides what fits.
+fn paint(
+    buffer: &mut Buffer,
+    area: Rect,
+    cap: u16,
+    end: Option<usize>,
+    view: &GridView,
+    theme: Theme,
+) -> Painted {
     let GridView {
         columns,
         rows,
@@ -437,8 +464,7 @@ fn paint(buffer: &mut Buffer, area: Rect, cap: u16, view: &GridView, theme: Them
     let widths: Vec<u16> = columns.iter().map(|column| column.width).collect();
     let available = available(area.width, gutter);
     let first_column = first_column.min(columns.len());
-    let shown = fitting(&widths, first_column, available);
-    let drawn = first_column..first_column + shown;
+    let drawn = drawn(&widths, first_column, end, available);
     // `Constraint::Length` is a request: given more than the area, ratatui
     // shrinks every column, gutter included, with no ellipsis.
     let drawn_widths: Vec<u16> = widths[drawn.clone()]
@@ -521,7 +547,7 @@ fn paint(buffer: &mut Buffer, area: Rect, cap: u16, view: &GridView, theme: Them
 
     StatefulWidget::render(table, area, buffer, &mut state);
 
-    let marks = mark_bands(&columns[drawn], &drawn_widths, &columns_at);
+    let marks = mark_bands(&columns[drawn.clone()], &drawn_widths, &columns_at);
 
     Painted {
         rows: Extent {
@@ -532,7 +558,7 @@ fn paint(buffer: &mut Buffer, area: Rect, cap: u16, view: &GridView, theme: Them
         columns: Extent {
             position: first_column,
             total: columns.len(),
-            visible: shown,
+            visible: drawn.len(),
         },
         bands: columns_at,
         marks,
