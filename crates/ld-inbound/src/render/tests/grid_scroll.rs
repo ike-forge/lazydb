@@ -486,6 +486,7 @@ fn a_glide_draws_the_columns_part_way_and_holds_the_gutter_still() {
         from: 0,
         skip: 3,
         end: 7,
+        edge: 38,
     });
 
     let gliding = draw_view(60, 12, &view);

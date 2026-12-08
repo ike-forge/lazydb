@@ -386,7 +386,8 @@ fn grid(
 /// Mid-glide, the columns are painted off screen from where the glide stands
 /// and copied in over the at-rest ones, which still answer the pointer. The
 /// bar and gutter hold still. Off screen is wide enough for every column of
-/// the strip, so the one crossing the border is cut, not left out.
+/// the strip, so the one crossing the border is cut, not left out, plus one
+/// cell of dead space to fill past the edge with.
 fn pan(buffer: &mut Buffer, area: Rect, cap: u16, view: &GridView, panning: Panning, theme: Theme) {
     let lead = BAR + view.gutter + COLUMN_SPACING;
     let strip = view
@@ -399,7 +400,9 @@ fn pan(buffer: &mut Buffer, area: Rect, cap: u16, view: &GridView, panning: Pann
                 .saturating_add(COLUMN_SPACING)
         });
     let wide = Rect {
-        width: strip.max(area.width.saturating_add(panning.skip)),
+        width: strip
+            .saturating_add(1)
+            .max(area.width.saturating_add(panning.skip)),
         ..area
     };
     let mut off = Buffer::empty(wide);
@@ -410,12 +413,15 @@ fn pan(buffer: &mut Buffer, area: Rect, cap: u16, view: &GridView, panning: Pann
     let _painted = paint(&mut off, wide, cap, Some(panning.end), &from, theme);
 
     let lead = lead.min(area.width);
+    let edge = area.x.saturating_add(lead).saturating_add(panning.edge);
     for y in area.top()..area.bottom() {
         for x in area.x + lead..area.right() {
-            if let (Some(cell), Some(to)) = (
-                off.cell((x.saturating_add(panning.skip), y)),
-                buffer.cell_mut((x, y)),
-            ) {
+            let at = if x < edge {
+                x.saturating_add(panning.skip)
+            } else {
+                wide.right() - 1
+            };
+            if let (Some(cell), Some(to)) = (off.cell((at, y)), buffer.cell_mut((x, y))) {
                 *to = cell.clone();
             }
         }

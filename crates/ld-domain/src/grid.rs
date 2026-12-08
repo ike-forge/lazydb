@@ -157,12 +157,25 @@ struct Glide {
     /// One past the last column drawn at either end, so a column entering or
     /// leaving on the right is drawn cut by the border, not whole or not at all.
     end: usize,
+    /// Where the drawn cells end, from the first column's start. A narrower
+    /// grid leaves dead space on the right, which would otherwise show the
+    /// next column almost whole on the first frame.
+    edge: (i64, i64),
     tween: Tween,
 }
 
 impl Glide {
+    fn remaining(self, span: i64) -> i64 {
+        span * i64::from(1000 - self.tween.progress()) / 1000
+    }
+
     fn lag(self) -> i64 {
-        self.distance * i64::from(1000 - self.tween.progress()) / 1000
+        self.remaining(self.distance)
+    }
+
+    fn edge(self) -> i64 {
+        let (from, to) = self.edge;
+        to + self.remaining(from - to)
     }
 }
 
@@ -174,6 +187,8 @@ pub struct Panning {
     pub skip: u16,
     /// One past the last column to draw, clipped at the border.
     pub end: usize,
+    /// Cells past the first column's start left blank, as dead space.
+    pub edge: u16,
 }
 
 /// Cells from the first column's start to `column`'s, as the renderer lays
@@ -184,6 +199,13 @@ fn origin(widths: &[u16], column: usize, available: u16) -> i64 {
         .take(column)
         .map(|width| i64::from((*width).min(available)) + i64::from(COLUMN_SPACING))
         .sum()
+}
+
+/// Cells from `first`'s start to the end of the last column drawn at rest.
+fn extent(widths: &[u16], first: usize, available: u16) -> i64 {
+    let last = first + fitting(widths, first, available);
+    (origin(widths, last, available) - origin(widths, first, available) - i64::from(COLUMN_SPACING))
+        .max(0)
 }
 
 impl ColumnScroll {
@@ -219,6 +241,9 @@ impl ColumnScroll {
             || before + fitting(widths, before, available),
             |glide| glide.end,
         );
+        let standing_edge = self
+            .glide
+            .map_or_else(|| extent(widths, before, available), Glide::edge);
         self.follow(column, widths, available);
         if self.first == before {
             return;
@@ -227,11 +252,13 @@ impl ColumnScroll {
         let reach = i64::from(available);
         let distance = (origin(widths, self.first, available) - standing).clamp(-reach, reach);
         let end = standing_end.max(self.first + fitting(widths, self.first, available));
+        let edge = (standing_edge, extent(widths, self.first, available));
         self.glide = Tween::start(length)
             .filter(|_| distance != 0)
             .map(|tween| Glide {
                 distance,
                 end,
+                edge,
                 tween,
             });
     }
@@ -255,15 +282,25 @@ impl ColumnScroll {
     #[must_use]
     pub fn panning(self, widths: &[u16], available: u16) -> Option<Panning> {
         let glide = self.glide?;
-        let lag = Some(glide.lag()).filter(|lag| *lag != 0)?;
+        let lag = glide.lag();
+        let edge = glide.edge();
+        if lag == 0 && edge == glide.edge.1 {
+            return None;
+        }
         let end = glide.end.min(widths.len());
+        let edge = u16::try_from(edge.max(0)).unwrap_or(u16::MAX);
         let mut x = (origin(widths, self.first, available) - lag).max(0);
 
         for (from, width) in widths.iter().enumerate() {
             let span = i64::from((*width).min(available)) + i64::from(COLUMN_SPACING);
             if x < span {
                 let skip = u16::try_from(x).ok()?;
-                return Some(Panning { from, skip, end });
+                return Some(Panning {
+                    from,
+                    skip,
+                    end,
+                    edge,
+                });
             }
             x -= span;
         }
@@ -546,7 +583,8 @@ mod tests {
             Some(Panning {
                 from: 0,
                 skip: 0,
-                end: 4
+                end: 4,
+                edge: 19
             }),
             "drawn where it stood before the step"
         );
@@ -572,7 +610,8 @@ mod tests {
             Some(Panning {
                 from: 9,
                 skip: 0,
-                end: 12
+                end: 12,
+                edge: 19
             }),
             "the columns leaving on the right are still drawn"
         );
@@ -616,10 +655,36 @@ mod tests {
             Some(Panning {
                 from: 6,
                 skip: 2,
-                end: 12
+                end: 12,
+                edge: 19
             }),
             "19 cells left of column 9, not from column 0"
         );
+    }
+
+    #[test]
+    fn a_column_entering_past_dead_space_is_uncovered_as_the_edge_glides() {
+        let widths = [8, 5, 5, 5];
+        let mut scroll = ColumnScroll::default();
+
+        scroll.glide(2, &widths, 19, length(200));
+
+        assert_eq!(scroll.first(), 1);
+        assert_eq!(
+            scroll.panning(&widths, 19),
+            Some(Panning {
+                from: 0,
+                skip: 0,
+                end: 4,
+                edge: 15
+            }),
+            "c2 stands at 17, behind where the grid ended at rest"
+        );
+        scroll.advance();
+        let Some(Panning { edge, .. }) = scroll.panning(&widths, 19) else {
+            panic!("still under way");
+        };
+        assert!(edge > 15, "the edge follows the grid out: {edge}");
     }
 
     #[test]
