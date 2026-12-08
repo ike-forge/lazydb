@@ -154,6 +154,9 @@ pub struct ColumnScroll {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Glide {
     distance: i64,
+    /// One past the last column drawn at either end, so a column entering or
+    /// leaving on the right is drawn cut by the border, not whole or not at all.
+    end: usize,
     tween: Tween,
 }
 
@@ -169,6 +172,8 @@ impl Glide {
 pub struct Panning {
     pub from: usize,
     pub skip: u16,
+    /// One past the last column to draw, clipped at the border.
+    pub end: usize,
 }
 
 /// Cells from the first column's start to `column`'s, as the renderer lays
@@ -210,6 +215,10 @@ impl ColumnScroll {
     pub fn glide(&mut self, column: usize, widths: &[u16], available: u16, length: TransitionMs) {
         let before = self.first;
         let standing = origin(widths, before, available) - self.glide.map_or(0, Glide::lag);
+        let standing_end = self.glide.map_or_else(
+            || before + fitting(widths, before, available),
+            |glide| glide.end,
+        );
         self.follow(column, widths, available);
         if self.first == before {
             return;
@@ -217,9 +226,14 @@ impl ColumnScroll {
 
         let reach = i64::from(available);
         let distance = (origin(widths, self.first, available) - standing).clamp(-reach, reach);
+        let end = standing_end.max(self.first + fitting(widths, self.first, available));
         self.glide = Tween::start(length)
             .filter(|_| distance != 0)
-            .map(|tween| Glide { distance, tween });
+            .map(|tween| Glide {
+                distance,
+                end,
+                tween,
+            });
     }
 
     #[must_use]
@@ -240,14 +254,16 @@ impl ColumnScroll {
     /// `None` at rest.
     #[must_use]
     pub fn panning(self, widths: &[u16], available: u16) -> Option<Panning> {
-        let lag = self.glide.map(Glide::lag).filter(|lag| *lag != 0)?;
+        let glide = self.glide?;
+        let lag = Some(glide.lag()).filter(|lag| *lag != 0)?;
+        let end = glide.end.min(widths.len());
         let mut x = (origin(widths, self.first, available) - lag).max(0);
 
         for (from, width) in widths.iter().enumerate() {
             let span = i64::from((*width).min(available)) + i64::from(COLUMN_SPACING);
             if x < span {
                 let skip = u16::try_from(x).ok()?;
-                return Some(Panning { from, skip });
+                return Some(Panning { from, skip, end });
             }
             x -= span;
         }
@@ -527,11 +543,15 @@ mod tests {
         assert_eq!(scroll.first(), 1);
         assert_eq!(
             scroll.panning(&TWELVE, 19),
-            Some(Panning { from: 0, skip: 0 }),
+            Some(Panning {
+                from: 0,
+                skip: 0,
+                end: 4
+            }),
             "drawn where it stood before the step"
         );
         scroll.advance();
-        let Some(Panning { from, skip }) = scroll.panning(&TWELVE, 19) else {
+        let Some(Panning { from, skip, .. }) = scroll.panning(&TWELVE, 19) else {
             panic!("still under way");
         };
         assert!(from == 0 && skip > 0, "on its way: {from} {skip}");
@@ -549,7 +569,12 @@ mod tests {
         assert_eq!(scroll.first(), 8);
         assert_eq!(
             scroll.panning(&TWELVE, 19),
-            Some(Panning { from: 9, skip: 0 })
+            Some(Panning {
+                from: 9,
+                skip: 0,
+                end: 12
+            }),
+            "the columns leaving on the right are still drawn"
         );
     }
 
@@ -567,12 +592,16 @@ mod tests {
         let mut scroll = ColumnScroll::default();
         scroll.glide(3, &TWELVE, 19, length(200));
         (0..3).for_each(|_| scroll.advance());
-        let drawn = scroll.panning(&TWELVE, 19);
+        let drawn = scroll.panning(&TWELVE, 19).unwrap();
 
         scroll.glide(4, &TWELVE, 19, length(200));
 
         assert_eq!(scroll.first(), 2);
-        assert_eq!(scroll.panning(&TWELVE, 19), drawn);
+        assert_eq!(
+            scroll.panning(&TWELVE, 19),
+            Some(Panning { end: 5, ..drawn }),
+            "same place, the strip reaching the new last column"
+        );
     }
 
     #[test]
@@ -584,7 +613,11 @@ mod tests {
         assert_eq!(scroll.first(), 9);
         assert_eq!(
             scroll.panning(&TWELVE, 19),
-            Some(Panning { from: 6, skip: 2 }),
+            Some(Panning {
+                from: 6,
+                skip: 2,
+                end: 12
+            }),
             "19 cells left of column 9, not from column 0"
         );
     }
