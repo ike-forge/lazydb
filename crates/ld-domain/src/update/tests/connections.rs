@@ -295,3 +295,24 @@ fn the_picker_names_each_connections_engine_beside_its_address() {
         [("postgres", "localhost"), ("cassandra", "10.0.0.1:9042")]
     );
 }
+
+#[test]
+fn connecting_elsewhere_drops_the_searches_of_the_last_connection() {
+    let mut state = started_on(config_of(&["prod", "staging"]));
+    press(&mut state, Key::Enter);
+    state.apply_search(Searched::Tables, Search::fuzzy("ord"));
+    state.apply_search(Searched::Ddl, Search::literal("ttl"));
+    state.apply_search(Searched::Queries, Search::literal("delete"));
+
+    update(&mut state, Msg::Input(KeyPress::ctrl(Key::Char('o'))));
+    press(&mut state, Key::Char('j'));
+    press(&mut state, Key::Enter);
+
+    assert_eq!(state.search(Searched::Tables), None);
+    assert_eq!(state.search(Searched::Ddl), None);
+    assert_eq!(
+        state.search(Searched::Queries).map(Search::as_str),
+        Some("delete"),
+        "the trail spans connections"
+    );
+}

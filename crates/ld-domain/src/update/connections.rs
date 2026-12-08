@@ -8,7 +8,7 @@ use crate::log::{Entry, Outcome, Subject as LogSubject, Trace};
 use crate::model::{Catalog, ConnId, DbError, Key};
 use crate::overlay::{Message, Overlay};
 use crate::posture::Posture;
-use crate::search::{Matching, Sift};
+use crate::search::{Matching, Searched, Sift};
 use crate::state::State;
 use crate::style::Severity;
 use crate::viewport::Cursor;
@@ -211,6 +211,9 @@ pub(super) fn connect(state: &mut State, target: ConnectionConfig) -> Vec<Effect
         conn,
         name: target.name.clone(),
     };
+    // Contents went with `forget`; the trail spans connections and keeps its.
+    state.apply_search(Searched::Tables, None);
+    state.apply_search(Searched::Ddl, None);
     effects.extend(super::swap_buffer(state, &target.name));
     state.queries.speak(target.engine());
     state.log.push(Entry::new(
