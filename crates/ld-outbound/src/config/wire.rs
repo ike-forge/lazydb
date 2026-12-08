@@ -190,6 +190,7 @@ pub(crate) struct ConnectionLayer {
     pub(crate) sslrootcert: Option<String>,
     pub(crate) sslcert: Option<String>,
     pub(crate) sslkey: Option<String>,
+    pub(crate) search_path: Option<Vec<String>>,
     pub(crate) hosts: Option<Vec<String>>,
     pub(crate) discovery: Option<Located<String>>,
     pub(crate) datacenter: Option<String>,
@@ -198,6 +199,7 @@ pub(crate) struct ConnectionLayer {
     pub(crate) cqlshrc: Option<String>,
     pub(crate) tls: Option<TlsLayer>,
     pub(crate) consistency: Option<Located<String>>,
+    pub(crate) keyspace: Option<String>,
     #[serde(flatten)]
     pub(crate) unknown: Unknown,
 }

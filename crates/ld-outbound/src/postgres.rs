@@ -121,10 +121,8 @@ impl Database for Postgres {
             config.password(password);
         }
 
-        // The server-side rail (architecture.md §4): a statement the domain
-        // misclassifies is still refused.
-        if entry.posture == Posture::ReadOnly {
-            config.options("-c default_transaction_read_only=on");
+        if let Some(options) = startup_options(entry.posture, &target.search_path) {
+            config.options(&options);
         }
 
         let tls = match resolved.sslmode {
@@ -316,6 +314,35 @@ impl Resolved {
             user: &self.user,
         }
     }
+}
+
+/// Sent at startup, so the watcher session and a reconnect carry them too.
+fn startup_options(posture: Posture, search_path: &[String]) -> Option<String> {
+    let mut options = Vec::new();
+    // The server-side rail (architecture.md §4): a statement the domain
+    // misclassifies is still refused.
+    if posture == Posture::ReadOnly {
+        options.push("-c default_transaction_read_only=on".to_owned());
+    }
+    if !search_path.is_empty() {
+        // Quoted, so a name is the catalog's as written and not folded to
+        // lower case. The server splits `options` at unescaped whitespace and
+        // drops the backslash before any character.
+        let path = search_path
+            .iter()
+            .map(|schema| format!("\"{}\"", schema.replace('"', "\"\"")))
+            .collect::<Vec<_>>()
+            .join(",");
+        let mut escaped = String::with_capacity(path.len());
+        for c in path.chars() {
+            if c.is_whitespace() || c == '\\' {
+                escaped.push('\\');
+            }
+            escaped.push(c);
+        }
+        options.push(format!("-c search_path={escaped}"));
+    }
+    (!options.is_empty()).then(|| options.join(" "))
 }
 
 fn millis(value: u32) -> Duration {
@@ -576,6 +603,30 @@ mod tests {
 
     fn named() -> PostgresTarget {
         PostgresTarget::default()
+    }
+
+    #[test]
+    fn startup_options_quote_each_schema_and_escape_what_the_server_splits_on() {
+        assert_eq!(startup_options(Posture::Writable, &[]), None);
+        assert_eq!(
+            startup_options(Posture::ReadOnly, &[]).as_deref(),
+            Some("-c default_transaction_read_only=on")
+        );
+        assert_eq!(
+            startup_options(
+                Posture::ReadOnly,
+                &[
+                    "Shop".to_owned(),
+                    "my schema".to_owned(),
+                    "a\"b\\c".to_owned()
+                ]
+            )
+            .as_deref(),
+            Some(
+                "-c default_transaction_read_only=on \
+                 -c search_path=\"Shop\",\"my\\ schema\",\"a\"\"b\\\\c\""
+            )
+        );
     }
 
     #[test]

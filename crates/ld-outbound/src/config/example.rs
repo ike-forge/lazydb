@@ -163,6 +163,8 @@ mod tests {
         "sslrootcert",
         "sslcert",
         "sslkey",
+        "search_path",
+        "keyspace",
         "[[themes]]",
         "extends",
         "[themes.colors]",
