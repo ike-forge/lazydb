@@ -7,6 +7,7 @@ use crate::connection::{Connection, ConnectionState, SchemaState};
 use crate::log::{Entry, Outcome, Subject as LogSubject, Trace};
 use crate::model::{Catalog, ConnId, DbError, Key};
 use crate::overlay::{Message, Overlay};
+use crate::panel::Panel;
 use crate::posture::Posture;
 use crate::search::{Matching, Searched, Sift};
 use crate::state::State;
@@ -273,6 +274,7 @@ pub(super) fn connected(
         posture,
         schema: SchemaState::Loading,
     });
+    state.focus_on(Panel::default());
     state.log.complete(
         Trace::Connect(conn),
         Outcome::Succeeded {
