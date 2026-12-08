@@ -719,6 +719,23 @@ fn connecting_successfully_asks_for_the_schema() {
 }
 
 #[test]
+fn connecting_focuses_objects_as_startup_does() {
+    let (mut state, conn, _) = started_on_default(Vec::new(), Stamp::default());
+    state.focus_on(Panel::Contents);
+
+    update(
+        &mut state,
+        Msg::Connected {
+            conn,
+            posture: Posture::ReadOnly,
+            took: Duration::ZERO,
+        },
+    );
+
+    assert_eq!(state.focus(), Panel::Objects);
+}
+
+#[test]
 fn a_connected_message_for_a_stale_attempt_is_ignored() {
     let (mut state, conn, _) = started_on_default(Vec::new(), Stamp::default());
 
