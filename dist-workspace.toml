@@ -12,6 +12,9 @@ install-path = "CARGO_HOME"
 install-updater = false
 include = ["THIRD-PARTY-NOTICES.md"]
 dispatch-releases = true
+# release.yml retries its tap push by hand, so `dist generate` leaves it alone;
+# drop this line, regenerate, then reapply the retry to pick up dist changes.
+allow-dirty = ["ci"]
 
 # aws-lc-rs compiles C; build ARM Linux natively rather than cross. dist
 # 0.33.1 defaults ARM macOS to macos-14, which GitHub retired.
