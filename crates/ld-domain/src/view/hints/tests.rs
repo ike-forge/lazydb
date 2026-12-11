@@ -154,10 +154,8 @@ fn the_bar_names_what_the_palette_responds_to() {
     );
     assert_eq!(bar.global[0].keys, "⏎");
     assert_eq!(bar.global[0].action, "run");
-    assert_eq!(bar.global[1].keys, "?/esc");
+    assert_eq!(bar.global[1].keys, "esc/q");
     assert_eq!(bar.global[1].action, "close");
-    assert_eq!(bar.global[2].keys, "q");
-    assert_eq!(bar.global[2].action, "quit");
     assert_eq!(bar.global.last().expect("/ is last").action, "search");
 }
 
@@ -229,7 +227,7 @@ fn the_bar_names_what_the_picker_responds_to() {
             .iter()
             .map(|hint| (hint.keys.as_str(), hint.action))
             .collect::<Vec<_>>(),
-        [("⏎", "keep"), ("esc", "cancel"), ("q", "quit")]
+        [("⏎", "keep"), ("esc/q", "cancel")]
     );
 }
 
@@ -257,7 +255,7 @@ fn the_connection_pickers_bar_names_connect_and_teaches_no_motion() {
             .iter()
             .map(|hint| (hint.keys.as_str(), hint.action))
             .collect::<Vec<_>>(),
-        [("⏎", "connect"), ("esc", "close"), ("q", "quit")]
+        [("⏎", "connect"), ("esc/q", "close")]
     );
 }
 
@@ -361,8 +359,8 @@ fn the_bar_names_what_diagnostics_responds_to() {
             .iter()
             .map(|hint| (hint.keys.as_str(), hint.action))
             .collect::<Vec<_>>(),
-        [("esc", "close")],
-        "esc is the only way out, and the one binding worth naming"
+        [("esc/q", "close")],
+        "closing is the only way out, and the one binding worth naming"
     );
 }
 

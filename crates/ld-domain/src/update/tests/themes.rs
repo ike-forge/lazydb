@@ -222,7 +222,7 @@ fn enter_closes_the_pickers_sift_and_keeps_the_row() {
 }
 
 #[test]
-fn q_quits_once_the_pickers_sift_has_closed() {
+fn q_closes_the_picker_once_its_sift_has_closed() {
     let mut state = measured(&["a"]);
     press_binding(&mut state, KeyPress::ctrl(Key::Char('t')));
 
@@ -231,7 +231,8 @@ fn q_quits_once_the_pickers_sift_has_closed() {
     press(&mut state, Key::Enter);
     press(&mut state, Key::Char('q'));
 
-    assert!(state.should_quit);
+    assert!(theme_picker(&state).is_none());
+    assert!(!state.should_quit);
 }
 
 #[test]
@@ -578,16 +579,13 @@ fn the_ends_are_reachable_in_the_picker() {
 }
 
 #[test]
-fn q_still_quits_with_the_picker_open() {
+fn ctrl_c_quits_with_the_picker_open() {
     let mut state = measured(&["a"]);
 
     ctrl(&mut state, Key::Char('t'));
-    let effects = press(&mut state, Key::Char('q'));
+    let effects = ctrl(&mut state, Key::Char('c'));
 
-    assert!(
-        state.should_quit,
-        "a key that means quit everywhere but one overlay is not one anyone can trust"
-    );
+    assert!(state.should_quit, "ctrl-c quits from any overlay");
     assert!(!effects.is_empty(), "quitting cancels what is in flight");
 }
 

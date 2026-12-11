@@ -6,7 +6,7 @@ fn the_bar_describes_the_open_palette_rather_than_the_panel_under_it() {
 
     assert_eq!(
         row(&buffer, 23).trim_end(),
-        " ⏎ run | ?/esc close | q quit | / search"
+        " ⏎ run | esc/q close | / search"
     );
 }
 

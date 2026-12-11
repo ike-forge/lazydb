@@ -133,9 +133,11 @@ fn the_failure_modal_leads_back_to_the_connections() {
 }
 
 #[test]
-fn the_failure_modal_still_quits_on_q() {
+fn q_closes_the_failure_modal_and_a_second_q_quits() {
     let mut state = failed_on_default();
 
+    assert!(press(&mut state, Key::Char('q')).is_empty());
+    assert!(!matches!(state.overlay, Some(Overlay::Failed(_))));
     assert!(press(&mut state, Key::Char('q')).contains(&Effect::Quit));
 }
 

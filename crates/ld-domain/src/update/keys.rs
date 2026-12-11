@@ -145,6 +145,7 @@ pub(super) fn panel_key(state: &mut State, key: Key) -> Vec<Effect> {
     match key {
         Key::Char('q') => return quit(state),
         Key::Char('?') => open_palette(state),
+        Key::Char('C') => open_connections(state),
         Key::Escape => escape(state),
         Key::Tab => walk_landing(state, Step::Forward),
         Key::BackTab => walk_landing(state, Step::Back),
@@ -460,7 +461,7 @@ pub(super) fn dismiss_overlay(state: &mut State) -> bool {
 }
 
 pub(super) fn diagnostics_key(state: &mut State, key: Key) -> Vec<Effect> {
-    if matches!(key, Key::Escape) {
+    if matches!(key, Key::Escape | Key::Char('q')) {
         state.overlay = None;
         // Startup diagnostics come before the picker.
         offer_connections(state);
@@ -490,6 +491,11 @@ pub(super) fn diagnostics_key(state: &mut State, key: Key) -> Vec<Effect> {
 /// Above the palette: `palette_key` matches the key alone, so `ctrl-j` would
 /// move its cursor.
 pub(super) fn ctrl_key(state: &mut State, key: Key) -> Vec<Effect> {
+    // Before every guard: quitting works from any overlay or buffer.
+    if key == Key::Char('c') {
+        return quit(state);
+    }
+
     // `ctrl-d`/`ctrl-u` are `PageDown`/`PageUp`, so they reach an open overlay
     // too.
     match key {
@@ -538,13 +544,9 @@ pub(super) fn ctrl_key(state: &mut State, key: Key) -> Vec<Effect> {
 
     match key {
         Key::Char('x') => run(state),
-        Key::Char('c') => cancel(state),
+        Key::Char('k') => cancel(state),
         Key::Char('t') => {
             open_themes(state);
-            Vec::new()
-        }
-        Key::Char('o') => {
-            open_connections(state);
             Vec::new()
         }
         Key::Char('e') => ctrl_e(state),

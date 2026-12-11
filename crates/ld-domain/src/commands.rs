@@ -105,15 +105,19 @@ impl Command {
 }
 
 const GLOBAL: &[Command] = &[
-    Command::new(&[Stroke::key(Key::Char('q'))], "quit", Run::Here),
+    Command::new(
+        &[Stroke::key(Key::Char('q')), Stroke::ctrl(Key::Char('c'))],
+        "quit",
+        Run::Here,
+    ),
     Command::new(&[Stroke::key(Key::Char('?'))], "commands", Run::Here),
     Command::new(&[Stroke::ctrl(Key::Char('t'))], "choose a theme", Run::Here),
     Command::new(
-        &[Stroke::ctrl(Key::Char('o'))],
+        &[Stroke::key(Key::Char('C'))],
         "choose a connection",
         Run::Here,
     ),
-    Command::new(&[Stroke::ctrl(Key::Char('c'))], "cancel queries", Run::Here),
+    Command::new(&[Stroke::ctrl(Key::Char('k'))], "cancel queries", Run::Here),
     // Queries is the one panel this does nothing in: the editor takes `/` as
     // text.
     Command::new(
@@ -1095,7 +1099,7 @@ mod tests {
         assert_eq!(
             rows[1],
             CommandRow::Command {
-                keys: "q".to_owned(),
+                keys: "q/ctrl-c".to_owned(),
                 action: "quit",
                 liveness: Liveness::Live,
                 refused: None,

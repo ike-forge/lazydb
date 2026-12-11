@@ -10,7 +10,7 @@ use crate::style::Severity;
 use crate::theme::{BuiltIn, ThemeChoice};
 use crate::viewport::Cursor;
 
-use super::{Effect, escape, logged, picker_matches, quit, raise, sentence};
+use super::{Effect, escape, logged, picker_matches, raise, sentence};
 
 /// Every site that unwinds a preview goes through here.
 pub(super) fn restore_theme(state: &mut State) {
@@ -89,7 +89,6 @@ pub(super) fn themes_key(state: &mut State, key: Key) -> Vec<Effect> {
     }
 
     match key {
-        Key::Char('q') => return quit(state),
         Key::Enter => {
             let chosen = state.theme.clone();
             let changed = match state.overlay.take() {
@@ -103,7 +102,7 @@ pub(super) fn themes_key(state: &mut State, key: Key) -> Vec<Effect> {
                 Vec::new()
             };
         }
-        Key::Escape => {
+        Key::Escape | Key::Char('q') => {
             escape(state);
             return Vec::new();
         }

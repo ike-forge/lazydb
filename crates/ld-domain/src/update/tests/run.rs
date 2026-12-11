@@ -479,12 +479,12 @@ fn an_open_palette_swallows_ctrl_r() {
 }
 
 #[test]
-fn ctrl_c_cancels_a_running_read_and_says_so_in_the_panel() {
+fn ctrl_k_cancels_a_running_read_and_says_so_in_the_panel() {
     let mut state = read_shop_orders();
     press(&mut state, Key::Enter);
     let read = state.contents.outstanding().expect("the read is in flight");
 
-    let effects = ctrl(&mut state, Key::Char('c'));
+    let effects = ctrl(&mut state, Key::Char('k'));
 
     assert_eq!(effects, vec![Effect::Cancel(read)]);
     assert!(state.in_flight.is_empty());
@@ -503,7 +503,7 @@ fn a_late_page_for_a_cancelled_read_is_dropped() {
     let mut state = read_shop_orders();
     press(&mut state, Key::Enter);
     let read = state.contents.outstanding().expect("the read is in flight");
-    ctrl(&mut state, Key::Char('c'));
+    ctrl(&mut state, Key::Char('k'));
 
     update(
         &mut state,
@@ -521,22 +521,22 @@ fn a_late_page_for_a_cancelled_read_is_dropped() {
 }
 
 #[test]
-fn ctrl_c_with_nothing_running_effects_nothing() {
+fn ctrl_k_with_nothing_running_effects_nothing() {
     let mut state = read_shop_orders();
 
-    let effects = ctrl(&mut state, Key::Char('c'));
+    let effects = ctrl(&mut state, Key::Char('k'));
 
     assert!(effects.is_empty());
     assert!(state.toast.is_some(), "the press is acknowledged");
 }
 
 #[test]
-fn ctrl_c_cancels_a_page_and_keeps_the_rows_loaded() {
+fn ctrl_k_cancels_a_page_and_keeps_the_rows_loaded() {
     let mut state = contents_showing_more(3);
     press(&mut state, Key::Char('p'));
     let page = state.contents.outstanding().expect("a page in flight");
 
-    let effects = ctrl(&mut state, Key::Char('c'));
+    let effects = ctrl(&mut state, Key::Char('k'));
 
     assert_eq!(effects, vec![Effect::Cancel(page)]);
     assert_eq!(state.contents.row_count(), 3);

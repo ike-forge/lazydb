@@ -57,7 +57,7 @@ lazydb --connection dev
 ```
 
 Without `--connection` or `default_connection`, LazyDB opens the connection
-picker; `Ctrl-o` reopens it to switch. `Enter` unfolds a schema or opens a
+picker; `C` reopens it to switch. `Enter` unfolds a schema or opens a
 table, `4` opens the editor, `Ctrl-x` runs the statement under the cursor,
 `?` lists every command.
 
@@ -145,9 +145,10 @@ The bottom bar shows what the focused panel takes; `?` lists all of it.
 | `x` | In the inspector: stage `NULL` |
 | `/` · `m` · `v` · `y` | In the inspector: the same, over its name / value table |
 | `Ctrl-s` | Preview and commit staged edits; in the editor, name and save the statement |
-| `Ctrl-o` / `Ctrl-t` | Connection picker / theme picker |
-| `Ctrl-c` | Cancel running queries |
-| `Esc` / `q` | Back out one step / quit |
+| `C` / `Ctrl-t` | Connection picker / theme picker |
+| `Ctrl-k` | Cancel running queries |
+| `Esc` | Back out one step |
+| `q` · `Ctrl-c` | Close the open overlay, or quit · quit from anywhere |
 
 In the editor printable keys are text; `Esc` leaves it.
 

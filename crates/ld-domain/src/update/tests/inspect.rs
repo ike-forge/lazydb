@@ -236,12 +236,14 @@ fn enter_and_escape_close_it() {
 }
 
 #[test]
-fn q_quits_from_the_inspector() {
+fn q_closes_the_inspector() {
     let mut state = opened(SelectionMode::Cell);
 
     let effects = press(&mut state, Key::Char('q'));
 
-    assert!(effects.contains(&Effect::Quit));
+    assert!(effects.is_empty());
+    assert!(state.overlay.is_none());
+    assert!(!state.should_quit);
 }
 
 #[test]

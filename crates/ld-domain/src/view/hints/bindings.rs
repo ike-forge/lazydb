@@ -28,10 +28,9 @@ pub(super) const PALETTE: Stroke = key('?');
 /// numbers in the titles already teach `1`-`5`, so `tab` is off the bar.
 pub(crate) const GLOBAL: &[Binding] = &[Binding::new(&[PALETTE], "commands")];
 
-/// Only the overlay bars name it; the palette lists it for the panels.
-pub(crate) const QUIT: Binding = Binding::new(&[key('q')], "quit");
-
 pub(super) const CLOSE: Binding = Binding::new(&[ESC], "close");
+/// Where `q` is not text it closes the overlay; quitting takes a second `q`.
+pub(super) const DISMISS: Binding = Binding::new(&[ESC, key('q')], "close");
 pub(super) const CANCEL: Binding = Binding::new(&[ESC], "cancel");
 const NO: Binding = Binding::new(&[key('n'), ESC], "cancel");
 /// Not global: `/` is text in Queries.
@@ -40,15 +39,9 @@ pub(super) const SELECT: Binding = Binding::new(&[key('v')], "select");
 
 /// `esc` is named only here among the globals: with the palette open it always
 /// closes it. `⏎ run` first, so it is dropped first.
-pub(super) const PALETTE_GLOBAL: &[Binding] = &[
-    Binding::new(&[ENTER], "run"),
-    Binding::new(&[PALETTE, ESC], "close"),
-    QUIT,
-    SEARCH,
-];
+pub(super) const PALETTE_GLOBAL: &[Binding] = &[Binding::new(&[ENTER], "run"), DISMISS, SEARCH];
 
-/// No `quit`: `diagnostics_key` claims `q`.
-pub(super) const DIAGNOSTICS_GLOBAL: &[Binding] = &[CLOSE];
+pub(super) const DIAGNOSTICS_GLOBAL: &[Binding] = &[DISMISS];
 
 /// `j/k` named: nothing else says the block moves.
 pub(super) const MOVE: Binding = Binding::new(&[key('j'), key('k')], "move");
@@ -59,7 +52,7 @@ pub(super) const INSERT: Binding = Binding::new(&[ENTER], "insert");
 pub(super) const UNSET: Binding = Binding::new(&[key('x')], "unset");
 pub(super) const NULL: Binding = Binding::new(&[key('x')], "null");
 pub(super) const COMMIT_ROW: Binding = Binding::new(&[ctrl('s')], "commit row");
-pub(super) const INSPECT_GLOBAL: &[Binding] = &[CLOSE];
+pub(super) const INSPECT_GLOBAL: &[Binding] = &[DISMISS];
 
 /// No panel group and no `q`: the field claims every printable key.
 pub(super) const FIELD: &[Binding] = &[Binding::new(&[ENTER], "save"), CANCEL];
@@ -83,12 +76,15 @@ pub(super) const COMMIT_HINT: Binding = Binding::new(&[ctrl('s')], "commit");
 pub(crate) const THEMES: &[Binding] = &[Binding::new(&[key('j'), key('k')], "preview"), SEARCH];
 
 /// `⏎` keeps the previewed theme; `esc` restores the original.
-pub(crate) const THEMES_GLOBAL: &[Binding] = &[Binding::new(&[ENTER], "keep"), CANCEL, QUIT];
+pub(crate) const THEMES_GLOBAL: &[Binding] = &[
+    Binding::new(&[ENTER], "keep"),
+    Binding::new(&[ESC, key('q')], "cancel"),
+];
 
 /// No `j`/`k`: moving this cursor previews nothing.
 pub(super) const CONNECTIONS: &[Binding] = &[SEARCH];
 
-pub(super) const CONNECTIONS_GLOBAL: &[Binding] = &[Binding::new(&[ENTER], "connect"), CLOSE, QUIT];
+pub(super) const CONNECTIONS_GLOBAL: &[Binding] = &[Binding::new(&[ENTER], "connect"), DISMISS];
 
 /// With no connection behind the picker, `esc` leaves the app as `q` does.
 pub(super) const CONNECTIONS_ALONE: &[Binding] = &[
@@ -148,7 +144,7 @@ pub(super) const CLEAR: Binding = Binding::new(&[ESC], "clear");
 /// [`CLEAR`] wins where both apply: one key, one hint.
 pub(super) const LEAVE: Binding = Binding::new(&[ESC], "leave");
 /// Only while something is in flight.
-pub(super) const ABORT: Binding = Binding::new(&[ctrl('c')], "cancel");
+pub(super) const ABORT: Binding = Binding::new(&[ctrl('k')], "cancel");
 pub(super) const STOP: Binding = Binding::new(&[ESC], "stop");
 /// Not [`LEAVE`]: closing the buffer keeps focus.
 pub(super) const DONE: Binding = Binding::new(&[ESC], "done");

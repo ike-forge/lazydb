@@ -92,7 +92,7 @@ pub(super) fn body(state: &State) -> PanelBody {
     match &state.connection {
         // The modal owns the failure, the trail the detail.
         ConnectionState::Disconnected | ConnectionState::Failed(_) => waiting("Not connected"),
-        // The picker is up or one `ctrl-o` away, so say what to do.
+        // The picker is up or one `C` away, so say what to do.
         ConnectionState::Unchosen => waiting("No connection chosen"),
         ConnectionState::Connecting { .. } => waiting("Connecting…"),
         ConnectionState::Connected(connection) => match &connection.schema {

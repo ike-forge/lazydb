@@ -6,7 +6,7 @@ use crate::overlay::Overlay;
 use crate::panel::Panel;
 use crate::state::State;
 
-use super::{Effect, escape, handle_key, quit};
+use super::{Effect, escape, handle_key};
 
 /// Refused where the frame cannot draw one: an undrawn palette would still
 /// swallow `j`.
@@ -18,8 +18,8 @@ pub(super) fn open_palette(state: &mut State) {
     state.overlay = Some(Overlay::Commands(CommandsPanel::opened()));
 }
 
-/// `q` still quits; unused keys are inert rather than dismissing, so no letter
-/// means "close" in only one frame.
+/// `q` closes, as in every overlay; unused keys are inert rather than
+/// dismissing.
 pub(super) fn palette_key(state: &mut State, key: Key) -> Vec<Effect> {
     if matches!(&state.overlay, Some(Overlay::Commands(panel)) if panel.sift().is_some()) {
         return palette_sift_key(state, key);
@@ -28,8 +28,7 @@ pub(super) fn palette_key(state: &mut State, key: Key) -> Vec<Effect> {
     let height = state.geometry.command_rows();
 
     match key {
-        Key::Char('q') => return quit(state),
-        Key::Char('?') | Key::Escape => {
+        Key::Char('?' | 'q') | Key::Escape => {
             state.overlay = None;
             return Vec::new();
         }

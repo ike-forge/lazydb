@@ -735,12 +735,12 @@ fn a_counted_delete_toasts_the_rows_the_server_deleted_not_the_keys_sent() {
 }
 
 #[test]
-fn ctrl_c_on_a_running_drop_frees_the_job_and_warns_it_may_still_land() {
+fn ctrl_k_on_a_running_drop_frees_the_job_and_warns_it_may_still_land() {
     let mut state = on_table();
     press(&mut state, Key::Char('d'));
     press(&mut state, Key::Char('y'));
 
-    ctrl(&mut state, Key::Char('c'));
+    ctrl(&mut state, Key::Char('k'));
 
     assert!(state.dropping.is_none());
     let Some(Overlay::Message(message)) = &state.overlay else {

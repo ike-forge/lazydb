@@ -10,8 +10,7 @@ use crate::search::Direction;
 use crate::state::State;
 
 use super::{
-    Effect, copied, editable_here, escape, field_key, open_insert_commit, quit, set_null,
-    start_edit,
+    Effect, copied, editable_here, escape, field_key, open_insert_commit, set_null, start_edit,
 };
 
 pub(super) const fn inspector_extent(state: &State) -> (usize, usize) {
@@ -165,8 +164,7 @@ pub(super) fn inspect_key(state: &mut State, key: Key) -> Vec<Effect> {
             return Vec::new();
         }
         Key::Char('x') if !inspector.is_inserting() => return set_null(state),
-        Key::Char('q') => return quit(state),
-        Key::Enter => {
+        Key::Enter | Key::Char('q') => {
             escape(state);
             return Vec::new();
         }

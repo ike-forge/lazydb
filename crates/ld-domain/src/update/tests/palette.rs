@@ -163,12 +163,15 @@ fn an_open_palette_takes_the_motion_the_panel_would_have() {
 }
 
 #[test]
-fn q_quits_from_inside_the_palette() {
+fn q_closes_the_palette_and_a_second_q_quits() {
     let mut state = measured(&["a"]);
     press(&mut state, Key::Char('?'));
 
     press(&mut state, Key::Char('q'));
+    assert!(state.overlay.is_none());
+    assert!(!state.should_quit);
 
+    press(&mut state, Key::Char('q'));
     assert!(state.should_quit);
 }
 

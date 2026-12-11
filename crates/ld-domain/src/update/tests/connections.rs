@@ -128,11 +128,11 @@ fn esc_on_the_picker_over_a_live_connection_only_closes_it() {
 }
 
 #[test]
-fn ctrl_o_reopens_the_picker() {
+fn capital_c_reopens_the_picker() {
     let mut state = started_on(config_of(&["prod"]));
     press(&mut state, Key::Escape);
 
-    update(&mut state, Msg::Input(KeyPress::ctrl(Key::Char('o'))));
+    update(&mut state, Msg::Input(KeyPress::new(Key::Char('C'))));
 
     assert_eq!(connection_picker(&state), Some(0));
 }
@@ -304,7 +304,7 @@ fn connecting_elsewhere_drops_the_searches_of_the_last_connection() {
     state.apply_search(Searched::Ddl, Search::literal("ttl"));
     state.apply_search(Searched::Queries, Search::literal("delete"));
 
-    update(&mut state, Msg::Input(KeyPress::ctrl(Key::Char('o'))));
+    update(&mut state, Msg::Input(KeyPress::new(Key::Char('C'))));
     press(&mut state, Key::Char('j'));
     press(&mut state, Key::Enter);
 

@@ -76,12 +76,11 @@ pub(super) fn connections_key(state: &mut State, key: Key) -> Vec<Effect> {
     }
 
     match key {
-        Key::Char('q') => return quit(state),
-        Key::Escape if nothing_behind(state) => return quit(state),
+        Key::Escape | Key::Char('q') if nothing_behind(state) => return quit(state),
         Key::Enter => return choose_connection(state),
         // The bar names no `/` on an empty picker.
         Key::Char('/') if state.config.connections.is_empty() => return Vec::new(),
-        Key::Escape => {
+        Key::Escape | Key::Char('q') => {
             escape(state);
             return Vec::new();
         }
@@ -310,8 +309,7 @@ pub(super) fn cancel_connecting(state: &mut State) -> bool {
 
 pub(super) fn failed_key(state: &mut State, key: Key) -> Vec<Effect> {
     match key {
-        Key::Char('q') => quit(state),
-        Key::Enter | Key::Escape => {
+        Key::Enter | Key::Escape | Key::Char('q') => {
             back_to_connections(state);
             Vec::new()
         }
