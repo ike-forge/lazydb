@@ -1,6 +1,8 @@
 //! The command palette: every binding, drawn over the panels.
 
 use ld_domain::commands::CommandRow;
+use ld_domain::model::Key;
+use ld_domain::pointer::Press;
 use ld_domain::search::Search;
 use ld_domain::style::Token;
 use ld_domain::view::Liveness;
@@ -8,9 +10,11 @@ use ratatui::Frame;
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Clear, List, ListItem, ListState};
+use ratatui::widgets::{Block, BorderType, Clear, List, ListItem, ListState, Paragraph};
 
 use crate::body::Extent;
+use crate::drop::{Button, keys};
+use crate::hit::Modal;
 use crate::theme::Theme;
 
 const WIDTH_PERCENT: u16 = 50;
@@ -23,11 +27,14 @@ const MAX_W: u16 = 60;
 /// Two borders, a heading, and enough commands to be worth opening.
 const MIN_H: u16 = 8;
 const PAD: u16 = 1;
+/// A blank under the list, the keys.
+const INNER_CHROME: u16 = 2;
+const CHROME_HEIGHT: u16 = INNER_CHROME + 2;
 const GAP: &str = "  ";
 
 fn rect(area: Rect, rows: usize) -> Option<Rect> {
     let width = percent(area.width, WIDTH_PERCENT).min(MAX_W);
-    let wanted = u16::try_from(rows.saturating_add(2)).unwrap_or(u16::MAX);
+    let wanted = u16::try_from(rows.saturating_add(usize::from(CHROME_HEIGHT))).unwrap_or(u16::MAX);
     let height = percent(area.height, HEIGHT_PERCENT).min(wanted);
 
     if width < MIN_W || height < MIN_H {
@@ -44,7 +51,9 @@ fn rect(area: Rect, rows: usize) -> Option<Rect> {
 
 /// Zero gates `?` in the domain.
 pub(crate) fn visible_rows(area: Rect, rows: usize) -> usize {
-    rect(area, rows).map_or(0, |rect| usize::from(rect.height.saturating_sub(2)))
+    rect(area, rows).map_or(0, |rect| {
+        usize::from(rect.height.saturating_sub(CHROME_HEIGHT))
+    })
 }
 
 /// Through `u32`: the product overflows near `u16::MAX`.
@@ -52,31 +61,53 @@ fn percent(value: u16, share: u16) -> u16 {
     u16::try_from(u32::from(value) * u32::from(share) / 100).unwrap_or(u16::MAX)
 }
 
-/// Sized from the unfiltered `total`, so a filter moves no border.
+/// Sized from the unfiltered `total`, so a filter moves no border. `sifting`
+/// leaves the keys inert: under the prompt `⏎` closes it rather than running.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the palette's view fields, passed apart as the other pickers take theirs"
+)]
 pub(crate) fn render(
     frame: &mut Frame,
     rows: &[CommandRow],
     total: usize,
     selected: usize,
     search: Option<&Search>,
+    sifting: bool,
+    pressed: Option<Press>,
     theme: Theme,
-) {
-    let Some(area) = rect(frame.area(), total) else {
-        return;
-    };
+) -> Option<Modal> {
+    let area = rect(frame.area(), total)?;
 
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(theme.focus_border())
         .title("Commands");
-    let inner = block.inner(area).inner(Margin {
+    let padded = block.inner(area).inner(Margin {
         horizontal: PAD,
         vertical: 0,
     });
+    let inner = Rect {
+        height: padded.height.saturating_sub(INNER_CHROME),
+        ..padded
+    };
 
     frame.render_widget(Clear, area);
     frame.buffer_mut().set_style(area, theme.ground());
     frame.render_widget(block, area);
+
+    // The empty line a failed term leaves is not a runnable row.
+    let landed = matches!(rows.get(selected), Some(CommandRow::Command { .. }));
+    let buttons = keys(
+        &[
+            Button::new(Key::Enter, "Run", !sifting && landed),
+            Button::new(Key::Char('/'), "Search", !sifting),
+        ],
+        pressed,
+        theme,
+    );
+    let row = Rect::new(padded.x, padded.bottom().saturating_sub(1), padded.width, 1);
+    frame.render_widget(Paragraph::new(buttons.line()), row);
 
     let gutter = rows.iter().map(action_width).max().unwrap_or(0);
     let items: Vec<ListItem> = rows
@@ -84,8 +115,6 @@ pub(crate) fn render(
         .enumerate()
         .map(|(index, row)| item(row, gutter, index == selected, search, theme))
         .collect();
-    // The empty line a failed term leaves is not a runnable row.
-    let landed = matches!(rows.get(selected), Some(CommandRow::Command { .. }));
     let mut state = ListState::default().with_selected(landed.then_some(selected));
 
     frame.render_stateful_widget(
@@ -102,9 +131,16 @@ pub(crate) fn render(
         visible: usize::from(inner.height),
     };
 
+    // Beside the list only, so the thumb tracks what scrolls.
     if extent.overflows() {
-        crate::render::scrollbar(frame, area, &extent, theme.focus_border(), theme);
+        let track = Rect {
+            height: area.height.saturating_sub(INNER_CHROME),
+            ..area
+        };
+        crate::render::scrollbar(frame, track, &extent, theme.focus_border(), theme);
     }
+
+    Some(Modal::new(area, buttons.at(row)))
 }
 
 fn rules(
@@ -207,7 +243,18 @@ mod tests {
             Terminal::new(TestBackend::new(WIDTH, HEIGHT)).expect("TestBackend always initialises");
 
         terminal
-            .draw(|frame| render(frame, rows, rows.len(), selected, None, Theme::default()))
+            .draw(|frame| {
+                render(
+                    frame,
+                    rows,
+                    rows.len(),
+                    selected,
+                    None,
+                    false,
+                    None,
+                    Theme::default(),
+                );
+            })
             .expect("TestBackend always draws");
 
         terminal.backend().buffer().clone()
@@ -235,6 +282,8 @@ mod tests {
                     rows.len(),
                     selected,
                     search.as_ref(),
+                    true,
+                    None,
                     Theme::default(),
                 );
             })
@@ -329,7 +378,18 @@ mod tests {
         let mut terminal =
             Terminal::new(TestBackend::new(wide, HEIGHT)).expect("TestBackend always initialises");
         terminal
-            .draw(|frame| render(frame, &rows, rows.len(), 0, None, Theme::default()))
+            .draw(|frame| {
+                render(
+                    frame,
+                    &rows,
+                    rows.len(),
+                    0,
+                    None,
+                    false,
+                    None,
+                    Theme::default(),
+                );
+            })
             .expect("TestBackend always draws");
         let buffer = terminal.backend().buffer().clone();
         let theme = Theme::default();
@@ -375,7 +435,9 @@ mod tests {
             Terminal::new(TestBackend::new(WIDTH, HEIGHT)).expect("TestBackend always initialises");
 
         terminal
-            .draw(|frame| render(frame, &rows, total, 1, None, Theme::default()))
+            .draw(|frame| {
+                render(frame, &rows, total, 1, None, false, None, Theme::default());
+            })
             .expect("TestBackend always draws");
 
         assert_eq!(
@@ -408,6 +470,8 @@ mod tests {
                     &[CommandRow::Empty],
                     total,
                     0,
+                    None,
+                    false,
                     None,
                     Theme::default(),
                 );
