@@ -224,15 +224,22 @@ fn render_overlay(frame: &mut Frame, view: &ViewModel, hint_bar: Rect, theme: Th
             selected,
             sift,
         }) => {
-            crate::palette::render(
+            let modal = crate::palette::render(
                 frame,
                 rows,
                 ld_domain::commands::row_count(None),
                 *selected,
                 sift.as_ref().and_then(|sift| sift.search.as_ref()),
+                sift.is_some(),
+                view.pressed,
                 theme,
             );
             render_sift(frame, hint_bar, sift.as_ref(), view, theme);
+
+            return Wrapped {
+                modal,
+                ..Wrapped::default()
+            };
         }
         // A prompt is a text field on the hint bar row, not a modal.
         Some(OverlayView::Search { query }) => {

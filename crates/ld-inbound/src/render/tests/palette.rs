@@ -1,4 +1,6 @@
 use super::*;
+use ld_domain::model::Key;
+use ld_domain::pointer::{Pointer, Press};
 
 fn cells(buffer: &Buffer) -> impl Iterator<Item = (Position, &Cell)> {
     buffer.content().iter().enumerate().map(|(index, cell)| {
@@ -20,7 +22,7 @@ fn buffer_text(buffer: &Buffer) -> String {
 
 /// Derived from the catalogue so growth does not rot the tests.
 fn tall_enough_for_the_catalogue() -> u16 {
-    let needed = u16::try_from(ld_domain::commands::row_count(None) + 2).expect("small");
+    let needed = u16::try_from(ld_domain::commands::row_count(None) + 4).expect("small");
 
     needed.div_ceil(7).saturating_mul(10)
 }
@@ -298,7 +300,7 @@ fn a_tall_frame_does_not_get_a_palette_full_of_blank_rows() {
 
     assert_eq!(
         usize::from(bottom - y) + 1,
-        ld_domain::commands::row_count(None) + 2,
+        ld_domain::commands::row_count(None) + 4,
         "the block ends where the catalogue does, not at 70% of 120 rows"
     );
 }
@@ -347,8 +349,44 @@ fn the_frame_reports_how_many_rows_a_palette_would_show() {
         })
         .expect("TestBackend always draws");
 
-    // 70% of 24 is 16, less two borders.
-    assert_eq!(geometry.command_rows(), 14);
+    // 70% of 24 is 16, less two borders, the blank and the keys.
+    assert_eq!(geometry.command_rows(), 12);
+}
+
+#[test]
+fn the_palette_offers_run_and_search_buttons_on_its_last_row() {
+    let mut state = State::default();
+    state.overlay = Some(Overlay::Commands(CommandsPanel::opened()));
+    let mut terminal =
+        Terminal::new(TestBackend::new(100, 40)).expect("TestBackend always initialises");
+    let mut map = crate::hit::FrameMap::default();
+
+    terminal
+        .draw(|frame| {
+            map = render(frame, &view_model(&state), Theme::default()).map;
+        })
+        .expect("TestBackend always draws");
+
+    let buffer = terminal.backend().buffer();
+    let area = block_area(buffer, "Commands");
+    let keys = area.bottom() - 2;
+    let last = block_row(buffer, "Commands", keys - area.y - 1);
+    let search = last.find("/ Search").expect("a search button");
+    let run = last.find("⏎ Run").expect("a run button");
+    let column = |offset: usize| {
+        let chars = u16::try_from(last[..offset].chars().count()).expect("small");
+        area.x + 1 + chars
+    };
+
+    assert!(run < search, "the primary action leads: {last:?}");
+    assert_eq!(
+        map.press(column(run), keys),
+        Some(Pointer::Hold(Press::Key(Key::Enter)))
+    );
+    assert_eq!(
+        map.press(column(search), keys),
+        Some(Pointer::Hold(Press::Key(Key::Char('/'))))
+    );
 }
 
 #[test]
