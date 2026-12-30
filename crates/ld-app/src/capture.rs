@@ -1,18 +1,20 @@
-//! Mouse capture and its release. `ratatui::restore` and its panic hook know
-//! nothing of capture, and a leaked capture prints escape sequences until
-//! `reset`.
+//! Mouse capture and bracketed paste, and their release. `ratatui::restore` and
+//! its panic hook know nothing of either, and a leaked one prints escape
+//! sequences until `reset`.
 
 use std::io::stdout;
 
 use anyhow::Result;
-use crossterm::event::{DisableMouseCapture, EnableMouseCapture};
+use crossterm::event::{
+    DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+};
 use crossterm::execute;
 
 /// Released on return, `?` and panic. The private field means capture cannot
 /// exist without its release.
-pub(crate) struct MouseCapture(());
+pub(crate) struct InputCapture(());
 
-impl MouseCapture {
+impl InputCapture {
     /// Construct after `ratatui::init`, so the chained hook restores the
     /// terminal.
     ///
@@ -28,7 +30,7 @@ impl MouseCapture {
             restore(info);
         }));
 
-        execute!(stdout(), EnableMouseCapture)?;
+        enable()?;
 
         Ok(Self(()))
     }
@@ -40,7 +42,7 @@ impl MouseCapture {
     /// If capture cannot be turned back on; the pointer is then inert.
     #[expect(
         clippy::unused_self,
-        reason = "the receiver is the proof a MouseCapture exists to suspend; \
+        reason = "the receiver is the proof an InputCapture exists to suspend; \
                   dropping it would let this be called with none enabled"
     )]
     pub(crate) fn suspended<T>(&self, body: impl FnOnce() -> T) -> Result<T> {
@@ -48,19 +50,23 @@ impl MouseCapture {
 
         let value = body();
 
-        execute!(stdout(), EnableMouseCapture)?;
+        enable()?;
 
         Ok(value)
     }
 }
 
-impl Drop for MouseCapture {
+impl Drop for InputCapture {
     fn drop(&mut self) {
         disable();
     }
 }
 
+fn enable() -> std::io::Result<()> {
+    execute!(stdout(), EnableMouseCapture, EnableBracketedPaste)
+}
+
 /// Errors are ignored: this runs while unwinding. Idempotent.
 fn disable() {
-    let _released = execute!(stdout(), DisableMouseCapture);
+    let _released = execute!(stdout(), DisableBracketedPaste, DisableMouseCapture);
 }

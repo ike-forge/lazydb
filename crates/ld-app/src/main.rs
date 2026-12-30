@@ -1,13 +1,13 @@
 //! Composition root and the main loop: wiring, not logic. The only crate that
 //! sees all three layers.
 
+mod capture;
 mod cli;
 mod clipboard;
 mod editor;
 mod effects;
 mod export;
 mod input;
-mod mouse;
 
 use std::sync::Arc;
 
@@ -95,7 +95,7 @@ async fn main() -> Result<()> {
 
 /// Released while the terminal is still ours.
 async fn captured(terminal: DefaultTerminal, options: &cli::Options) -> Result<()> {
-    let capture = mouse::MouseCapture::enable()?;
+    let capture = capture::InputCapture::enable()?;
 
     run(terminal, &capture, options).await
 }
@@ -149,7 +149,7 @@ fn queued(
 
 async fn run(
     mut terminal: DefaultTerminal,
-    capture: &mouse::MouseCapture,
+    capture: &capture::InputCapture,
     options: &cli::Options,
 ) -> Result<()> {
     let (tx, mut rx) = mpsc::unbounded_channel();

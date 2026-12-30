@@ -57,7 +57,7 @@ use connections::{
 use edit::{field_key, set_null, start_edit};
 use export::{cancel_pending_export, export_progress, finish_export};
 use insert::open_insert_commit;
-use keys::{Decision, edit_line, escape, handle_key, open_filter, overlay_key};
+use keys::{Decision, edit_line, escape, handle_key, open_filter, overlay_key, paste};
 use motion::{
     Motion, Side, clamp_lists, cursor_indices, follow_graph, follow_grid_columns,
     follow_moved_cursors, graph_node, graph_room, measured, panel_scroll, row_count, scroll,
@@ -88,6 +88,8 @@ pub(crate) use themes::theme_labels;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Msg {
     Input(KeyPress),
+    /// As the terminal sent it: line breaks may be `\r`.
+    Paste(String),
     Pointer(Pointer),
     /// Only triggers a repaint; the renderer reads the size from the frame.
     Resized,
@@ -380,6 +382,12 @@ fn apply(state: &mut State, msg: Msg) -> Vec<Effect> {
             state.flash = None;
             state.held = None;
             handle_key(state, press)
+        }
+
+        Msg::Paste(text) => {
+            state.flash = None;
+            state.held = None;
+            paste(state, &text)
         }
 
         Msg::Pointer(pointer) => {

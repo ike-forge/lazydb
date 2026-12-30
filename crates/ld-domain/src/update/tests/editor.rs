@@ -237,3 +237,71 @@ fn the_buffer_reaches_the_renderer_painted() {
         ]
     );
 }
+
+fn paste(state: &mut State, text: &str) -> Vec<Effect> {
+    update(state, Msg::Paste(text.to_owned()))
+}
+
+#[test]
+fn a_pasted_line_break_does_not_accept_a_completion() {
+    let query = "SELECT *\nFROM shop.orders v\nINNER JOIN shop.users c ON c.id = v.id";
+    let mut typed = editing("SELECT *");
+    type_into(&mut typed, "\nFROM shop.orders v");
+    assert!(
+        offered(&typed).contains(&"VALUES".to_owned()),
+        "the alias is a prefix of a keyword"
+    );
+
+    let mut state = editing("");
+    paste(&mut state, query);
+
+    assert_eq!(state.queries.text(), query);
+    assert!(state.queries.completion().is_none());
+}
+
+#[test]
+fn a_paste_lands_at_the_cursor_and_closes_the_popup() {
+    let mut state = editing("se");
+    press(&mut state, Key::Home);
+    press(&mut state, Key::Char('s'));
+    assert!(state.queries.completion().is_some());
+
+    paste(&mut state, "a\nb");
+
+    assert_eq!(state.queries.text(), "sa\nbse");
+    assert!(state.queries.completion().is_none());
+}
+
+#[test]
+fn a_paste_reads_every_line_ending_and_expands_tabs() {
+    let mut state = editing("");
+
+    paste(&mut state, "a\rb\r\nc\n\td\u{1b}");
+
+    assert_eq!(state.queries.text(), "a\nb\nc\n    d");
+}
+
+#[test]
+fn a_paste_outside_a_text_field_runs_no_commands() {
+    let mut state = editing("SELECT 1");
+    press(&mut state, Key::Escape);
+
+    let effects = paste(&mut state, "q?d");
+
+    assert!(effects.is_empty());
+    assert!(state.overlay.is_none());
+    assert_eq!(state.queries.text(), "SELECT 1");
+}
+
+#[test]
+fn a_paste_into_a_prompt_stays_on_one_line_and_does_not_submit() {
+    let mut state = browsing(&["shop"]);
+    press(&mut state, Key::Char('/'));
+
+    paste(&mut state, "sh\nop\n");
+
+    let Some(Overlay::Search(prompt)) = &state.overlay else {
+        panic!("the prompt is still open");
+    };
+    assert_eq!(prompt.query(), "sh op");
+}

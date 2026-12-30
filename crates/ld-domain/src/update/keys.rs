@@ -110,6 +110,41 @@ pub(super) fn handle_key(state: &mut State, press: KeyPress) -> Vec<Effect> {
     panel_key(state, press.key)
 }
 
+/// Never replayed as keys into the buffer: a line break would accept the open
+/// completion. Dropped where no text is taken, or its letters would run as
+/// commands.
+pub(super) fn paste(state: &mut State, text: &str) -> Vec<Effect> {
+    let text = pasted(text);
+    if !takes_text(state) {
+        return Vec::new();
+    }
+    state.mark_dirty();
+
+    if matches!(state.overlay, Some(Overlay::Message(_)) | None) {
+        state.queries.paste(&text);
+        return Vec::new();
+    }
+
+    // Every overlay field is one line, where `Enter` would submit.
+    let line = text.trim_end_matches('\n').replace('\n', " ");
+    let mut effects = Vec::new();
+    for character in line.chars() {
+        effects.extend(handle_key(state, KeyPress::new(Key::Char(character))));
+    }
+    effects
+}
+
+/// Tabs are expanded because the renderer draws control characters with no
+/// width.
+fn pasted(text: &str) -> String {
+    text.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\t', "    ")
+        .chars()
+        .filter(|character| *character == '\n' || !character.is_control())
+        .collect()
+}
+
 pub(super) fn overlay_key(state: &mut State, key: Key) -> Option<Vec<Effect>> {
     let effects = match state.overlay {
         Some(Overlay::Commands(_)) => palette_key(state, key),

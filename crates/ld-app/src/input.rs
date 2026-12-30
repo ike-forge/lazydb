@@ -118,6 +118,7 @@ pub(crate) fn spawn_reader(tx: UnboundedSender<Incoming>, suspension: Suspension
                 Event::Mouse(mouse) if ld_inbound::input::is_bound(mouse) => {
                     Some(Incoming::Mouse(mouse))
                 }
+                Event::Paste(text) => Some(Msg::Paste(text).into()),
                 Event::Resize(..) => Some(Msg::Resized.into()),
                 _ => None,
             };

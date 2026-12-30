@@ -255,6 +255,12 @@ impl QueriesPanel {
         self.completion = None;
     }
 
+    /// At the cursor, offering nothing: the text is already whole.
+    pub fn paste(&mut self, text: &str) {
+        self.buffer.write(text);
+        self.completion = None;
+    }
+
     pub fn append(&mut self, text: &str) {
         let current = self.text();
 

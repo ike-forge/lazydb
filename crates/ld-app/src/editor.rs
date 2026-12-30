@@ -15,8 +15,8 @@ use crossterm::terminal::{
 use ld_domain::Msg;
 use ratatui::DefaultTerminal;
 
+use crate::capture::InputCapture;
 use crate::input::Suspension;
-use crate::mouse::MouseCapture;
 
 /// With the pid, a unique temp name without a clock.
 static OPENINGS: AtomicUsize = AtomicUsize::new(0);
@@ -29,7 +29,7 @@ static OPENINGS: AtomicUsize = AtomicUsize::new(0);
 /// run is a `Msg::EditorFailed`.
 pub(crate) fn open(
     terminal: &mut DefaultTerminal,
-    capture: &MouseCapture,
+    capture: &InputCapture,
     suspension: &Suspension,
     buffer: &str,
 ) -> Result<Msg> {
