@@ -34,7 +34,7 @@ use crate::inspect::Strip;
 use crate::overlay::{Message, Overlay};
 use crate::panel::Panel;
 use crate::posture::Posture;
-use crate::queries::{Highlight, QueriesTab, SqlMode};
+use crate::queries::{Highlight, QueriesTab, SqlMode, View};
 use crate::search::{Direction, Search, Sift};
 use crate::selection::Ranges;
 use crate::sql::{CandidateKind, Completion};
@@ -595,10 +595,10 @@ pub enum PanelBody {
         ranges: Ranges,
         flash: bool,
     },
-    /// No offsets: the renderer derives them from the cursor and its area.
     Editor {
         lines: Vec<Vec<Segment>>,
         cursor: Position,
+        view: View,
         /// The caret is drawn while editing only.
         mode: SqlMode,
         /// Drawn in both modes: it says what `ctrl-x` would run.
@@ -793,6 +793,7 @@ fn body(state: &State, panel: Panel) -> PanelBody {
             QueriesTab::Sql => PanelBody::Editor {
                 lines: crate::sql::highlight(state.queries.engine(), &state.queries.text()),
                 cursor: state.queries.cursor(),
+                view: state.queries.view(),
                 mode: state.queries.mode().unwrap_or_default(),
                 band: state.queries.band(),
                 completion: state.queries.completion().map(completion),
@@ -909,6 +910,7 @@ mod tests {
             PanelBody::Editor {
                 lines: vec![Vec::new()],
                 cursor: Position::default(),
+                view: View::default(),
                 mode: SqlMode::Browsing,
                 band: None,
                 completion: None,

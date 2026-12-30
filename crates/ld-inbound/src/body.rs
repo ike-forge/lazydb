@@ -1,13 +1,13 @@
 //! Drawing what a panel contains. Tables, Contents and Ddl carry offsets as
-//! domain state; Queries derives both of its offsets from the cursor each
-//! frame. Only Ddl reports a selection span: its rows wrap, which only the
-//! renderer can measure.
+//! domain state; Queries resolves its [`View`] against the height drawn and
+//! derives its sideways offset from the cursor. Only Ddl reports a selection
+//! span: its rows wrap, which only the renderer can measure.
 
 use std::ops::Range;
 
 use ld_domain::contents::{Order, SelectionMode};
 use ld_domain::grid::{BAR, COLUMN_SPACING, MARKS, Panning, available, fitting};
-use ld_domain::queries::{Highlight, SqlMode};
+use ld_domain::queries::{Highlight, SqlMode, View};
 use ld_domain::search::Search;
 use ld_domain::selection::Ranges;
 use ld_domain::style::Token;
@@ -27,7 +27,7 @@ use ratatui::widgets::{
 };
 use unicode_width::{UnicodeWidthChar as _, UnicodeWidthStr as _};
 
-use crate::hit::{Band, MarkAt};
+use crate::hit::{Band, DrawnLine, MarkAt};
 use crate::theme::Theme;
 
 const LIMB: &str = "├─ ";
@@ -99,9 +99,14 @@ pub(crate) struct Body {
 #[derive(Clone)]
 pub(crate) enum Unit {
     /// `header` rows are the panel's own chrome above the first row drawn.
-    Rows { header: u16 },
-    /// Empty for the Queries editor, whose lines belong to no rows.
-    Lines { rows: Vec<Option<usize>> },
+    Rows {
+        header: u16,
+    },
+    Lines {
+        rows: Vec<Option<usize>>,
+    },
+    /// The SQL buffer's lines, from the first drawn.
+    Text(Vec<DrawnLine>),
     /// A plan's graph: boxes, not rows.
     Nodes(Vec<crate::graph::NodeAt>),
 }
@@ -1014,7 +1019,6 @@ fn item(
     }
 }
 
-/// No rows, so an empty hit map.
 fn editor_body(
     frame: &mut Frame,
     area: Rect,
@@ -1025,6 +1029,7 @@ fn editor_body(
     let PanelBody::Editor {
         lines,
         cursor,
+        view,
         mode,
         band,
         completion,
@@ -1033,23 +1038,26 @@ fn editor_body(
         unreachable!("the caller matched on this arm");
     };
 
+    let (extent, drawn) = editor(
+        frame,
+        area,
+        &EditorView {
+            lines,
+            cursor: *cursor,
+            view: *view,
+            band: *band,
+            completion: completion.as_ref(),
+        },
+        focused && *mode == SqlMode::Editing,
+        theme,
+    );
+
     Body {
-        extent: editor(
-            frame,
-            area,
-            &EditorView {
-                lines,
-                cursor: *cursor,
-                band: *band,
-                completion: completion.as_ref(),
-            },
-            focused && *mode == SqlMode::Editing,
-            theme,
-        ),
+        extent,
         columns: None,
         bands: Vec::new(),
         marks: Vec::new(),
-        unit: Unit::Lines { rows: Vec::new() },
+        unit: Unit::Text(drawn),
         selection: Span::default(),
     }
 }
@@ -1057,14 +1065,21 @@ fn editor_body(
 pub(crate) struct EditorView<'a> {
     pub(crate) lines: &'a [Vec<Segment>],
     pub(crate) cursor: Position,
+    pub(crate) view: View,
     /// Banded as a list bands its cursor row.
     pub(crate) band: Option<Highlight>,
     pub(crate) completion: Option<&'a CompletionView>,
 }
 
 /// One buffer line per screen row: long lines scroll sideways, so the domain's
-/// line count holds and the cursor stays on screen.
-fn editor(frame: &mut Frame, area: Rect, view: &EditorView, focused: bool, theme: Theme) -> Extent {
+/// line count holds. The cursor is off screen only where the wheel left it.
+fn editor(
+    frame: &mut Frame,
+    area: Rect,
+    view: &EditorView,
+    focused: bool,
+    theme: Theme,
+) -> (Extent, Vec<DrawnLine>) {
     let height = usize::from(area.height);
     let width = usize::from(area.width);
 
@@ -1072,7 +1087,7 @@ fn editor(frame: &mut Frame, area: Rect, view: &EditorView, focused: bool, theme
     let current = current.as_deref().unwrap_or_default();
     let column = width_of(current, view.cursor.column);
 
-    let top = window(view.cursor.line, height);
+    let top = view.view.top(view.cursor.line, view.lines.len(), height);
     let left = left_edge(current, column, width);
 
     let drawn = Text::from(
@@ -1090,25 +1105,38 @@ fn editor(frame: &mut Frame, area: Rect, view: &EditorView, focused: bool, theme
 
     frame.render_widget(Paragraph::new(drawn), area);
 
-    let cell = (
-        area.x + narrowed(column - left),
-        area.y + narrowed(view.cursor.line - top),
-    );
+    let row = view
+        .cursor
+        .line
+        .checked_sub(top)
+        .filter(|row| *row < height);
 
-    if focused {
+    if focused && let Some(row) = row {
+        let cell = (area.x + narrowed(column - left), area.y + narrowed(row));
         frame.set_cursor_position(cell);
+
+        // Last: the popup draws over whatever it crosses, panels above included.
+        if let Some(completion) = view.completion {
+            popup(frame, cell, completion, theme);
+        }
     }
 
-    // Last: the popup draws over whatever it crosses, panels above included.
-    if let Some(completion) = view.completion.filter(|_| focused) {
-        popup(frame, cell, completion, theme);
-    }
+    let hits = view
+        .lines
+        .iter()
+        .skip(top)
+        .take(height)
+        .map(|line| DrawnLine::scrolled(text(line), left))
+        .collect();
 
-    Extent {
-        position: top,
-        total: view.lines.len(),
-        visible: height,
-    }
+    (
+        Extent {
+            position: top,
+            total: view.lines.len(),
+            visible: height,
+        },
+        hits,
+    )
 }
 
 const POPUP_CHROME: u16 = 2;
@@ -1145,7 +1173,6 @@ fn popup(frame: &mut Frame, cell: (u16, u16), completion: &CompletionView, theme
     let x = cursor_x.min(frame_area.right().saturating_sub(width));
     let area = Rect::new(x, y, width, height);
 
-    // The same window arithmetic the buffer scrolls by.
     let first = window(completion.selected, usize::from(rows));
     let items: Vec<ListItem> = completion
         .rows
@@ -1175,7 +1202,7 @@ fn popup(frame: &mut Frame, cell: (u16, u16), completion: &CompletionView, theme
     );
 }
 
-/// Used for both axes, recomputed every frame rather than stored.
+/// Recomputed every frame rather than stored.
 const fn window(index: usize, span: usize) -> usize {
     index.saturating_sub(span.saturating_sub(1))
 }

@@ -322,6 +322,9 @@ pub fn update(state: &mut State, msg: Msg) -> Vec<Effect> {
     follow_moved_cursors(state, cursors);
     follow_grid_columns(state);
     follow_graph(state, node);
+    state
+        .queries
+        .settle_view(state.geometry.height(crate::panel::Panel::Queries));
 
     // `Msg::Measured` marks nothing dirty by itself, so a clamp it provoked
     // would otherwise not be drawn until the next unrelated keypress.

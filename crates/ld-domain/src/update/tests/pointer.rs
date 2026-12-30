@@ -1,4 +1,5 @@
 use super::*;
+use crate::editor::Position;
 
 fn failure() -> Overlay {
     Overlay::Message(Message {
@@ -827,4 +828,125 @@ fn a_sideways_wheel_over_a_list_is_inert() {
     roll(&mut state, Panel::Objects, Wheel::Right);
 
     assert_eq!(state.tables, before.tables);
+}
+
+fn buffer_top(state: &State) -> usize {
+    let height = state.geometry.height(Panel::Queries);
+    state.queries.view().top(
+        state.queries.cursor().line,
+        state.queries.lines().len(),
+        height,
+    )
+}
+
+/// Ten lines in a panel of four, the cursor on the last.
+fn long_buffer() -> State {
+    let mut state = State::default();
+    sized(&mut state, [8, 14, 20, 4], 0);
+    state.focus_on(Panel::Queries);
+    state.queries.start_editing();
+    let lines: Vec<String> = (0..10).map(|line| format!("line{line}")).collect();
+    update(&mut state, Msg::Paste(lines.join("\n")));
+    state
+}
+
+#[test]
+fn a_wheel_over_the_buffer_scrolls_it_and_stops_at_both_ends() {
+    let mut state = long_buffer();
+    let cursor = state.queries.cursor();
+    assert_eq!(cursor.line, 9);
+
+    roll(&mut state, Panel::Queries, Wheel::Up);
+    assert_eq!(
+        buffer_top(&state),
+        6 - WHEEL_ROWS,
+        "it starts from the view the cursor held"
+    );
+
+    for _ in 0..5 {
+        roll(&mut state, Panel::Queries, Wheel::Up);
+    }
+    assert_eq!(buffer_top(&state), 0);
+
+    for _ in 0..5 {
+        roll(&mut state, Panel::Queries, Wheel::Down);
+    }
+    assert_eq!(buffer_top(&state), 6);
+    assert_eq!(state.queries.cursor(), cursor);
+}
+
+#[test]
+fn a_key_in_the_buffer_brings_the_view_back_to_the_cursor() {
+    for key in [Key::Char('x'), Key::Left, Key::Delete] {
+        let mut state = long_buffer();
+        for _ in 0..2 {
+            roll(&mut state, Panel::Queries, Wheel::Up);
+        }
+
+        press(&mut state, key);
+
+        assert_eq!(buffer_top(&state), 6, "{key:?}");
+    }
+}
+
+#[test]
+fn a_wheel_takes_the_popup_down_only_when_the_view_moves() {
+    let mut state = long_buffer();
+    press(&mut state, Key::Enter);
+    press(&mut state, Key::Char('S'));
+    press(&mut state, Key::Char('E'));
+    assert!(state.queries.completion().is_some());
+
+    roll(&mut state, Panel::Queries, Wheel::Down);
+    assert!(state.queries.completion().is_some(), "already at the end");
+
+    roll(&mut state, Panel::Queries, Wheel::Up);
+    assert!(state.queries.completion().is_none());
+}
+
+#[test]
+fn a_click_in_the_buffer_places_the_cursor_and_leaves_the_view_still() {
+    let mut state = long_buffer();
+    state.focus_on(Panel::Objects);
+    for _ in 0..2 {
+        roll(&mut state, Panel::Queries, Wheel::Up);
+    }
+    let at = Position { line: 2, column: 3 };
+
+    point(&mut state, Pointer::Click(Click::Text(at)));
+
+    assert!(state.takes_text());
+    assert_eq!(state.queries.cursor(), at);
+    assert_eq!(buffer_top(&state), 0);
+
+    press(&mut state, Key::Char('x'));
+    assert_eq!(state.queries.lines()[2], "linxe2");
+    assert_eq!(buffer_top(&state), 0, "nor does typing there move it");
+}
+
+#[test]
+fn a_click_on_text_that_has_gone_is_clamped() {
+    let mut state = long_buffer();
+    state.queries.replace("ab");
+
+    let gone = Position { line: 8, column: 9 };
+    point(&mut state, Pointer::Click(Click::Text(gone)));
+
+    assert_eq!(state.queries.cursor(), Position { line: 0, column: 2 });
+}
+
+#[test]
+fn the_view_moves_only_when_the_cursor_leaves_it() {
+    let mut state = long_buffer();
+
+    for _ in 0..3 {
+        press(&mut state, Key::Up);
+    }
+    assert_eq!(buffer_top(&state), 6);
+
+    press(&mut state, Key::Up);
+    assert_eq!(buffer_top(&state), 5);
+
+    press(&mut state, Key::Down);
+    assert_eq!(buffer_top(&state), 5);
 }

@@ -104,6 +104,13 @@ impl Editor {
         self.settle();
     }
 
+    /// Clamped into the text.
+    pub fn go_to(&mut self, position: Position) {
+        self.cursor.line = position.line.min(self.lines.len() - 1);
+        self.cursor.column = position.column.min(self.line_len());
+        self.settle();
+    }
+
     /// Cursor at the end: the old offset means nothing against text an external
     /// editor rewrote. One trailing `\n` or `\r\n` is stripped, or every editor
     /// round trip would append a blank line.

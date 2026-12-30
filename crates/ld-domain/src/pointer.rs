@@ -1,6 +1,7 @@
 //! Pointer input in domain terms: never a coordinate, since the domain owns no
 //! layout. `ld-inbound` resolves the panel and row.
 
+use crate::editor::Position;
 use crate::export::Button;
 use crate::model::Key;
 use crate::panel::Panel;
@@ -68,6 +69,8 @@ pub enum Click {
         panel: Panel,
         tab: usize,
     },
+    /// Between characters of the SQL buffer.
+    Text(Position),
     /// A border, space past the last row, or an empty body.
     Panel(Panel),
 }
@@ -97,6 +100,7 @@ impl Click {
             | Self::Mark { panel, .. }
             | Self::Tab { panel, .. }
             | Self::Panel(panel) => panel,
+            Self::Text(_) => Panel::Queries,
         }
     }
 }

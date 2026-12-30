@@ -259,6 +259,19 @@ fn a_tall_buffer_scrolls_and_says_so() {
 }
 
 #[test]
+fn a_wheeled_buffer_draws_from_its_offset_and_hides_an_off_screen_caret() {
+    let lines: Vec<String> = (0..30).map(|line| format!("line{line}")).collect();
+    let mut state = with_query(&lines.join("\n"), Panel::Queries);
+    let height = usize::from(LAST_CONTENT_ROW - CONTENT_ROW + 1);
+
+    state.queries.wheel(false, 30, height);
+    let (buffer, cursor) = drawn_with_cursor(80, 24, &state);
+
+    assert!(row(&buffer, CONTENT_ROW).contains("line0"));
+    assert_eq!(cursor, None);
+}
+
+#[test]
 fn a_double_width_character_does_not_desync_the_cursor_from_the_scroll() {
     // Thirty double-width characters put the scroll offset mid-character.
     let long = format!("{}SELECT", "永".repeat(30));
@@ -360,4 +373,39 @@ fn a_zero_transition_opens_queries_at_once() {
     state.config.transition = ld_domain::config::TransitionMs::try_new(0).unwrap();
     state.focus_on(Panel::Queries);
     assert_eq!(state.slide, None);
+}
+
+fn text_at(line: usize, column: usize) -> Click {
+    Click::Text(ld_domain::editor::Position { line, column })
+}
+
+#[test]
+fn a_press_on_the_buffer_names_the_character_under_it() {
+    let (_, map) = draw_mapped(80, 24, &with_query("SELECT 1;\n永永a", Panel::Queries));
+
+    assert_eq!(map.hit(INNER_LEFT + 3, CONTENT_ROW), Some(text_at(0, 3)));
+    assert_eq!(map.hit(INNER_LEFT + 30, CONTENT_ROW), Some(text_at(0, 9)));
+    assert_eq!(
+        map.hit(INNER_LEFT + 3, CONTENT_ROW + 1),
+        Some(text_at(1, 1))
+    );
+    assert_eq!(
+        map.hit(INNER_LEFT, CONTENT_ROW + 5),
+        Some(text_at(1, 3)),
+        "below the text is its end"
+    );
+}
+
+#[test]
+fn a_press_on_a_scrolled_buffer_names_what_was_drawn_there() {
+    let mut lines: Vec<String> = (0..30).map(|line| format!("line{line}")).collect();
+    lines.push(format!("{}xyz", "永".repeat(40)));
+    let state = with_query(&lines.join("\n"), Panel::Queries);
+
+    let (buffer, map) = draw_mapped(80, 24, &state);
+    let x = (INNER_LEFT..79)
+        .find(|&x| buffer[(x, LAST_CONTENT_ROW)].symbol() == "y")
+        .expect("the end of the line is drawn");
+
+    assert_eq!(map.hit(x, LAST_CONTENT_ROW), Some(text_at(30, 41)));
 }

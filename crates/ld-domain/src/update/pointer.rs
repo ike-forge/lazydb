@@ -4,6 +4,7 @@ use crate::model::Key;
 use crate::overlay::Overlay;
 use crate::panel::Panel;
 use crate::pointer::{Click, Held, Mark, Pointer, Press, Wheel};
+use crate::queries::QueriesTab;
 use crate::state::State;
 
 use super::inspect::open_inspector;
@@ -132,6 +133,16 @@ pub(super) fn wheel(state: &mut State, panel: Panel, direction: Wheel) {
 
     let len = scroll_len(state, panel);
     let height = state.geometry.height(panel);
+
+    if panel == Panel::Queries && state.queries.tab() == QueriesTab::Sql {
+        match direction {
+            Wheel::Up => state.queries.wheel(false, WHEEL_ROWS, height),
+            Wheel::Down => state.queries.wheel(true, WHEEL_ROWS, height),
+            Wheel::Left | Wheel::Right => {}
+        }
+        return;
+    }
+
     let side = match direction {
         Wheel::Left => Side::Left,
         Wheel::Right => Side::Right,
@@ -195,7 +206,14 @@ pub(super) fn click_at(state: &mut State, click: Click) -> Vec<Effect> {
             show_tab(state, panel, tab);
             return Vec::new();
         }
-        // A press on the buffer is `4` then `⏎`.
+        Click::Text(position) => {
+            // The strip may have changed tabs since the frame was drawn.
+            if state.queries.tab() == QueriesTab::Sql {
+                state.queries.edit_at(position);
+            }
+            return Vec::new();
+        }
+        // A press on the frame around the buffer is `4` then `⏎`.
         Click::Panel(Panel::Queries) => {
             state.queries.start_editing();
             return Vec::new();

@@ -5,6 +5,7 @@ use crate::editor::{Editor, Position};
 use crate::engine::Engine;
 use crate::model::Key;
 use crate::sql::{Completion, Span, statements};
+use crate::viewport::Scroll;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refresh {
@@ -99,6 +100,49 @@ impl Default for Shown {
     }
 }
 
+/// Resolved against the drawn height: the panel's slide changes it every frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    /// Scrolls just far enough to show the cursor.
+    Following(Scroll),
+    /// Where the wheel left it, until a key or a click.
+    Held(Scroll),
+}
+
+impl Default for View {
+    fn default() -> Self {
+        Self::Following(Scroll::default())
+    }
+}
+
+impl View {
+    /// The first line drawn.
+    #[must_use]
+    pub const fn top(self, cursor: usize, len: usize, height: usize) -> usize {
+        self.resolved(cursor, len, height).offset()
+    }
+
+    const fn resolved(self, cursor: usize, len: usize, height: usize) -> Scroll {
+        match self {
+            Self::Following(mut scroll) => {
+                scroll.clamp_to(len, height);
+                scroll.follow(cursor, height);
+                scroll
+            }
+            Self::Held(mut scroll) => {
+                scroll.clamp_to(len, height);
+                scroll
+            }
+        }
+    }
+
+    const fn following(self) -> Self {
+        match self {
+            Self::Following(scroll) | Self::Held(scroll) => Self::Following(scroll),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct QueriesPanel {
     /// The buffer's language: the open connection's.
@@ -106,6 +150,7 @@ pub struct QueriesPanel {
     buffer: Editor,
     completion: Option<Completion>,
     shown: Shown,
+    view: View,
 }
 
 impl QueriesPanel {
@@ -162,6 +207,7 @@ impl QueriesPanel {
     }
 
     pub fn start_editing(&mut self) {
+        self.view = self.view.following();
         if let Shown::Sql(mode) = &mut self.shown {
             *mode = SqlMode::Editing;
         }
@@ -178,6 +224,50 @@ impl QueriesPanel {
     #[must_use]
     pub fn cursor(&self) -> Position {
         self.buffer.cursor()
+    }
+
+    #[must_use]
+    pub const fn view(&self) -> View {
+        self.view
+    }
+
+    /// Leaves the cursor where it is. A view that moved takes the popup down:
+    /// `Enter` would accept an offer nobody can see.
+    pub fn wheel(&mut self, forwards: bool, rows: usize, height: usize) {
+        if height == 0 {
+            return;
+        }
+
+        let len = self.lines().len();
+        let before = self.view.resolved(self.cursor().line, len, height);
+        let mut scroll = before;
+        for _ in 0..rows {
+            if forwards {
+                scroll.down(len, height);
+            } else {
+                scroll.up();
+            }
+        }
+
+        if scroll != before {
+            self.view = View::Held(scroll);
+            self.completion = None;
+        }
+    }
+
+    /// Keeps where following led, so the next motion scrolls no further than it
+    /// must.
+    pub(crate) fn settle_view(&mut self, height: usize) {
+        if height > 0 && matches!(self.view, View::Following(_)) {
+            let len = self.lines().len();
+            self.view = View::Following(self.view.resolved(self.cursor().line, len, height));
+        }
+    }
+
+    /// Opens the buffer with the cursor at `position`, clamped into the text.
+    pub fn edit_at(&mut self, position: Position) {
+        self.start_editing();
+        self.moved(|buffer| buffer.go_to(position));
     }
 
     #[must_use]
@@ -241,6 +331,7 @@ impl QueriesPanel {
     }
 
     fn go_to(&mut self, spans: &[Span], index: usize) {
+        self.view = self.view.following();
         let Some(span) = spans.get(index) else {
             return;
         };
@@ -252,12 +343,14 @@ impl QueriesPanel {
     /// The popup described text that is gone.
     pub fn replace(&mut self, text: &str) {
         self.buffer.replace(text);
+        self.view = self.view.following();
         self.completion = None;
     }
 
     /// At the cursor, offering nothing: the text is already whole.
     pub fn paste(&mut self, text: &str) {
         self.buffer.write(text);
+        self.view = self.view.following();
         self.completion = None;
     }
 
@@ -283,6 +376,9 @@ impl QueriesPanel {
     }
 
     pub fn offer(&mut self, completion: Option<Completion>) {
+        if completion.is_some() {
+            self.view = self.view.following();
+        }
         self.completion = completion;
     }
 
@@ -306,6 +402,7 @@ impl QueriesPanel {
         if !self.is_editing() {
             return None;
         }
+        self.view = self.view.following();
 
         // With a popup up these five are its keys; otherwise none is claimed.
         // `Enter` accepts too, since a template's caret lands where a name, not
@@ -366,6 +463,7 @@ impl QueriesPanel {
     /// Leaves the word the offers were made against.
     fn moved(&mut self, motion: impl Fn(&mut Editor)) -> Refresh {
         motion(&mut self.buffer);
+        self.view = self.view.following();
         self.completion = None;
 
         Refresh::Close

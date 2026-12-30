@@ -13,7 +13,7 @@ use ratatui::widgets::{Block, BorderType, Clear, Paragraph};
 use unicode_width::UnicodeWidthChar as _;
 
 use crate::drop::{self, keys};
-use crate::hit::{FieldAt, Modal, Target, TextAt};
+use crate::hit::{DrawnLine, FieldAt, Modal, Target, TextAt};
 use crate::theme::Theme;
 
 const WIDTH: u16 = 84;
@@ -107,8 +107,10 @@ pub(crate) fn render(
             1,
         ),
         target: Target::Text(TextAt {
-            text: view.path.clone(),
-            first: view.cursor.saturating_sub(caret),
+            line: DrawnLine {
+                text: view.path.clone(),
+                first: view.cursor.saturating_sub(caret),
+            },
             rows: false,
         }),
     }];
@@ -211,8 +213,10 @@ fn first_rows_at(inner: Rect, row: usize, view: &ExportView) -> [FieldAt; 2] {
                 1,
             ),
             target: Target::Text(TextAt {
-                text: view.rows.clone(),
-                first: view.rows_cursor.saturating_sub(caret),
+                line: DrawnLine {
+                    text: view.rows.clone(),
+                    first: view.rows_cursor.saturating_sub(caret),
+                },
                 rows: true,
             }),
         },

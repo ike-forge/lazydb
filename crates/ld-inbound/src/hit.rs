@@ -1,6 +1,7 @@
 //! Resolving a pointer position against the frame it happened in, assembled
 //! from what did the drawing: a second layout description drifts silently.
 
+use ld_domain::editor;
 use ld_domain::export::Field;
 use ld_domain::panel::Panel;
 use ld_domain::pointer::{Click, Mark, Pointer, Press};
@@ -82,10 +83,15 @@ pub(crate) enum Target {
 /// Enough to name the character under a column without asking the renderer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TextAt {
+    pub(crate) line: DrawnLine,
+    pub(crate) rows: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DrawnLine {
     pub(crate) text: String,
     /// Character index of the first one drawn.
     pub(crate) first: usize,
-    pub(crate) rows: bool,
 }
 
 impl Target {
@@ -93,7 +99,7 @@ impl Target {
         match self {
             Self::Fixed(field) => *field,
             Self::Text(text) => {
-                let cursor = text.cursor_at(offset);
+                let cursor = text.line.cursor_at(offset);
 
                 if text.rows {
                     Field::Rows { cursor }
@@ -105,7 +111,23 @@ impl Target {
     }
 }
 
-impl TextAt {
+impl DrawnLine {
+    /// `left` counts cells. A double-width character straddling it is not
+    /// drawn.
+    pub(crate) fn scrolled(text: String, left: usize) -> Self {
+        let mut used = 0;
+        let first = text
+            .chars()
+            .take_while(|character| {
+                let hidden = used < left;
+                used += character.width().unwrap_or(0);
+                hidden
+            })
+            .count();
+
+        Self { text, first }
+    }
+
     /// Before the character under the column, or at the end past it.
     fn cursor_at(&self, offset: u16) -> usize {
         let mut used = 0u16;
@@ -155,6 +177,11 @@ pub(crate) enum RowStrip {
         first: usize,
         /// Over the whole body, not only what is in view.
         rows: Vec<Option<usize>>,
+    },
+    Text {
+        top: u16,
+        first: usize,
+        lines: Vec<DrawnLine>,
     },
     Nodes(Vec<NodeAt>),
 }
@@ -311,6 +338,22 @@ impl PanelHit {
                     panel: self.panel,
                     node: at.node,
                 }),
+            Some(RowStrip::Text { top, first, lines }) => {
+                let row = usize::from(position.y - top);
+                let offset = position.x - self.inner.x;
+
+                // Below the text is its end.
+                let (row, column) = match (lines.get(row), lines.last()) {
+                    (Some(line), _) => (row, line.cursor_at(offset)),
+                    (None, Some(last)) => (lines.len() - 1, last.text.chars().count()),
+                    (None, None) => return chrome,
+                };
+
+                Click::Text(editor::Position {
+                    line: first + row,
+                    column,
+                })
+            }
             Some(RowStrip::Lines { top, first, rows }) => {
                 if position.y < *top {
                     return chrome;
@@ -334,7 +377,7 @@ impl PanelHit {
 }
 
 impl RowStrip {
-    /// `None` for a blank panel, a notice, or the editor.
+    /// `None` for a blank panel or a notice.
     fn of(inner: Rect, body: Option<&Body>) -> Option<Self> {
         let body = body?;
 
@@ -345,7 +388,11 @@ impl RowStrip {
                 len: body.extent.total,
             }),
             Unit::Nodes(nodes) => Some(Self::Nodes(nodes.clone())),
-            Unit::Lines { rows } if rows.is_empty() => None,
+            Unit::Text(lines) => Some(Self::Text {
+                top: inner.y,
+                first: body.extent.position,
+                lines: lines.clone(),
+            }),
             Unit::Lines { rows } => Some(Self::Lines {
                 top: inner.y,
                 first: body.extent.position,

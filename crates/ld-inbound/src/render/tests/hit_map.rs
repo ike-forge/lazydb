@@ -223,7 +223,7 @@ fn a_press_on_the_chrome_of_a_panel_names_that_panel() {
     assert_eq!(
         map.hit(20, 10),
         Some(Click::Panel(Panel::Queries)),
-        "the Queries editor takes no press on its lines"
+        "the Queries panel's bottom border"
     );
 }
 
